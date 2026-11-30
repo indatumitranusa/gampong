@@ -1,0 +1,25 @@
+name: Auto Deploy ke cPanel
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tarik kode terbaru ke cPanel
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.PORT }}
+          script: |
+            cd ~/aplikasi-ci
+            git pull origin main
+            composer install --no-dev --optimize-autoloader
+            cp -f ~/public_html/index.php /tmp/index_ci_backup.php
+            cp -rf ~/aplikasi-ci/public/* ~/public_html/
+            cp -f /tmp/index_ci_backup.php ~/public_html/index.php
