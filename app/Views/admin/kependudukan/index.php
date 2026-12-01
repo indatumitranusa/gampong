@@ -1,3 +1,7 @@
+<?= $this->extend('admin/layout') ?>
+
+<?= $this->section('konten') ?>
+
 <div class="grid-4" style="margin-bottom: 20px;">
     <div class="kartu-stat">
         <div>
@@ -40,26 +44,6 @@
     </div>
 </div>
 
-<?php if (session()->getFlashdata('sukses')) : ?>
-    <div class="pemberitahuan pemberitahuan-sukses">
-        <div class="pemberitahuan-isi">
-            <span data-ikon="centang" class="ikon-kecil"></span>
-            <span><?= esc(session()->getFlashdata('sukses')) ?></span>
-        </div>
-        <button type="button" class="tutup-alert" data-tutup-alert>&times;</button>
-    </div>
-<?php endif; ?>
-
-<?php if (session()->getFlashdata('error')) : ?>
-    <div class="pemberitahuan pemberitahuan-error">
-        <div class="pemberitahuan-isi">
-            <span data-ikon="peringatan" class="ikon-kecil"></span>
-            <span><?= esc(session()->getFlashdata('error')) ?></span>
-        </div>
-        <button type="button" class="tutup-alert" data-tutup-alert>&times;</button>
-    </div>
-<?php endif; ?>
-
 <div class="kartu">
     <div class="kartu-header">
         <div>
@@ -67,14 +51,18 @@
             <div class="kartu-sub">Pengelolaan biodata penduduk terintegrasi berdasarkan Nomor Induk Kependudukan dan Kartu Keluarga</div>
         </div>
         <div class="grup-tombol">
-            <a href="<?= site_url('admin/kependudukan/kk') ?>" class="tombol tombol-garis tombol-kecil">
-                <span data-ikon="keluarga" class="ikon-kecil"></span>
-                <span>Daftar Kartu Keluarga</span>
-            </a>
-            <a href="<?= site_url('admin/kependudukan/penduduk/tambah') ?>" class="tombol tombol-utama tombol-kecil">
-                <span data-ikon="akun-warga" class="ikon-kecil"></span>
-                <span>Tambah Penduduk</span>
-            </a>
+            <?php if (punya_akses('keluarga', 'lihat')) : ?>
+                <a href="<?= site_url('admin/kependudukan/kk') ?>" class="tombol tombol-garis tombol-kecil">
+                    <span data-ikon="keluarga" class="ikon-kecil"></span>
+                    <span>Daftar Kartu Keluarga</span>
+                </a>
+            <?php endif; ?>
+            <?php if (punya_akses('penduduk', 'tambah')) : ?>
+                <a href="<?= site_url('admin/kependudukan/penduduk/tambah') ?>" class="tombol tombol-utama tombol-kecil">
+                    <span data-ikon="akun-warga" class="ikon-kecil"></span>
+                    <span>Tambah Penduduk</span>
+                </a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -157,9 +145,11 @@
                                 <span class="lencana <?= $kelasStatus ?>"><?= esc($warga['status_dasar']) ?></span>
                             </td>
                             <td>
-                                <a href="<?= site_url('admin/kependudukan/penduduk/ubah/' . $warga['id']) ?>" class="tombol tombol-garis tombol-kecil">
-                                    Ubah
-                                </a>
+                                <?php if (punya_akses('penduduk', 'ubah')) : ?>
+                                    <a href="<?= site_url('admin/kependudukan/penduduk/ubah/' . $warga['id']) ?>" class="tombol tombol-garis tombol-kecil">
+                                        Ubah
+                                    </a>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -168,3 +158,5 @@
         </table>
     </div>
 </div>
+
+<?= $this->endSection() ?>

@@ -72,11 +72,11 @@ class KependudukanController extends BaseController
 
     public function index()
     {
-        $adminData   = session('admin_data') ?? [];
-        $dusunTugas  = ! empty($adminData['id_dusun']) && empty($adminData['super_admin'])
-            ? (int) $adminData['id_dusun']
-            : null;
+        if (! punya_akses('penduduk', 'lihat')) {
+            return redirect()->to('/admin/dashboard')->with('error', 'Anda tidak memiliki hak akses untuk melihat data penduduk.');
+        }
 
+        $dusunTugas  = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
         $kataKunci   = trim((string) $this->request->getGet('q'));
         $filterDusun = $dusunTugas ?: (int) $this->request->getGet('dusun');
         $statusDasar = strtoupper(trim((string) ($this->request->getGet('status') ?: 'HIDUP')));
@@ -84,39 +84,49 @@ class KependudukanController extends BaseController
         $db          = Database::connect();
         $daftarDusun = $db->table('dusun')->where('aktif', 1)->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
 
-        $data = [
-            'judulHalaman' => 'Pusat Data Kependudukan',
-            'statistik'    => $this->pendudukModel->rekapStatistik($filterDusun ?: null),
-            'daftarWarga'  => $this->pendudukModel->daftarLengkap($kataKunci, $filterDusun ?: null, $statusDasar)->paginate(20, 'penduduk'),
-            'pager'        => $this->pendudukModel->pager,
-            'daftarDusun'  => $daftarDusun,
-            'kataKunci'    => $kataKunci,
-            'filterDusun'  => $filterDusun,
-            'statusDasar'  => $statusDasar,
-            'terkunciDusun'=> $dusunTugas,
-        ];
-
-        return view('admin/kependudukan/index', $data);
+        return view('admin/kependudukan/index', [
+            'judul_halaman' => 'Pusat Data Kependudukan',
+            'statistik'     => $this->pendudukModel->rekapStatistik($filterDusun ?: null),
+            'daftarWarga'   => $this->pendudukModel->daftarLengkap($kataKunci, $filterDusun ?: null, $statusDasar)->paginate(20, 'penduduk'),
+            'pager'         => $this->pendudukModel->pager,
+            'daftarDusun'   => $daftarDusun,
+            'kataKunci'     => $kataKunci,
+            'filterDusun'   => $filterDusun,
+            'statusDasar'   => $statusDasar,
+            'terkunciDusun' => $dusunTugas,
+        ]);
     }
 
     public function tambah()
     {
+        if (! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Anda tidak memiliki hak akses untuk menambah data penduduk.');
+        }
+
+        $dusunTugas  = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
         $db          = Database::connect();
         $daftarDusun = $db->table('dusun')->where('aktif', 1)->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
 
         return view('admin/kependudukan/form', [
-            'judulHalaman' => 'Tambah Biodata Penduduk',
-            'mode'         => 'tambah',
-            'penduduk'     => null,
-            'daftarDusun'  => $daftarDusun,
-            'referensi'    => $this->referensiDukcapil(),
+            'judul_halaman' => 'Tambah Biodata Penduduk',
+            'mode'          => 'tambah',
+            'penduduk'      => null,
+            'daftarDusun'   => $daftarDusun,
+            'referensi'     => $this->referensiDukcapil(),
+            'terkunciDusun' => $dusunTugas,
         ]);
     }
 
     public function simpan()
     {
-        $nik     = preg_replace('/\D/', '', (string) $this->request->getPost('nik'));
-        $nomorKk = preg_replace('/\D/', '', (string) $this->request->getPost('nomor_kk'));
+        if (! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Anda tidak memiliki hak akses untuk menyimpan data penduduk.');
+        }
+
+        $dusunTugas = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
+        $nik        = preg_replace('/\D/', '', (string) $this->request->getPost('nik'));
+        $nomorKk    = preg_replace('/\D/', '', (string) $this->request->getPost('nomor_kk'));
+        $idDusun    = $dusunTugas ?: (int) $this->request->getPost('id_dusun');
 
         $aturan = [
             'nik'                      => 'required|exact_length[16]|numeric|is_unique[penduduk.nik]',
@@ -132,12 +142,13 @@ class KependudukanController extends BaseController
             'status_hubungan_keluarga' => 'required',
             'nama_ayah'                => 'required|max_length[150]',
             'nama_ibu'                 => 'required|max_length[150]',
-            'id_dusun'                 => 'required|integer',
+            'id_dusun'                 => 'required|integer|greater_than[0]',
         ];
 
         $inputValidasi = array_merge($this->request->getPost(), [
             'nik'      => $nik,
             'nomor_kk' => $nomorKk,
+            'id_dusun' => $idDusun,
         ]);
 
         if (! $this->validateData($inputValidasi, $aturan)) {
@@ -146,7 +157,6 @@ class KependudukanController extends BaseController
 
         $namaLengkap = trim((string) $this->request->getPost('nama_lengkap'));
         $statusHub   = strtoupper(trim((string) $this->request->getPost('status_hubungan_keluarga')));
-        $idDusun     = (int) $this->request->getPost('id_dusun');
         $alamat      = mb_strtoupper(trim((string) $this->request->getPost('alamat_sekarang')), 'UTF-8');
 
         $kk = $this->kkModel->where('nomor_kk', $nomorKk)->first();
@@ -204,32 +214,46 @@ class KependudukanController extends BaseController
 
     public function ubah(int $id)
     {
-        $penduduk = $this->pendudukModel->find($id);
-        if (! $penduduk) {
-            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Data penduduk tidak ditemukan.');
+        if (! punya_akses('penduduk', 'ubah')) {
+            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Anda tidak memiliki hak akses untuk mengubah data penduduk.');
+        }
+
+        $dusunTugas = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
+        $penduduk   = $this->pendudukModel->find($id);
+
+        if (! $penduduk || ($dusunTugas && (int) $penduduk['id_dusun'] !== $dusunTugas)) {
+            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Data penduduk tidak ditemukan atau berada di luar wilayah tugas Anda.');
         }
 
         $db          = Database::connect();
         $daftarDusun = $db->table('dusun')->where('aktif', 1)->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
 
         return view('admin/kependudukan/form', [
-            'judulHalaman' => 'Perbarui Biodata Penduduk',
-            'mode'         => 'ubah',
-            'penduduk'     => $penduduk,
-            'daftarDusun'  => $daftarDusun,
-            'referensi'    => $this->referensiDukcapil(),
+            'judul_halaman' => 'Perbarui Biodata Penduduk',
+            'mode'          => 'ubah',
+            'penduduk'      => $penduduk,
+            'daftarDusun'   => $daftarDusun,
+            'referensi'     => $this->referensiDukcapil(),
+            'terkunciDusun' => $dusunTugas,
         ]);
     }
 
     public function perbarui(int $id)
     {
-        $penduduk = $this->pendudukModel->find($id);
-        if (! $penduduk) {
-            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Data penduduk tidak ditemukan.');
+        if (! punya_akses('penduduk', 'ubah')) {
+            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Anda tidak memiliki hak akses untuk memperbarui data penduduk.');
+        }
+
+        $dusunTugas = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
+        $penduduk   = $this->pendudukModel->find($id);
+
+        if (! $penduduk || ($dusunTugas && (int) $penduduk['id_dusun'] !== $dusunTugas)) {
+            return redirect()->to('/admin/kependudukan/penduduk')->with('error', 'Data penduduk tidak ditemukan atau berada di luar wilayah tugas Anda.');
         }
 
         $nik     = preg_replace('/\D/', '', (string) $this->request->getPost('nik'));
         $nomorKk = preg_replace('/\D/', '', (string) $this->request->getPost('nomor_kk'));
+        $idDusun = $dusunTugas ?: (int) $this->request->getPost('id_dusun');
 
         $aturan = [
             'nik'                      => "required|exact_length[16]|numeric|is_unique[penduduk.nik,id,{$id}]",
@@ -245,13 +269,14 @@ class KependudukanController extends BaseController
             'status_hubungan_keluarga' => 'required',
             'nama_ayah'                => 'required|max_length[150]',
             'nama_ibu'                 => 'required|max_length[150]',
-            'id_dusun'                 => 'required|integer',
+            'id_dusun'                 => 'required|integer|greater_than[0]',
             'status_dasar'             => 'required|in_list[HIDUP,MATI,PINDAH,HILANG]',
         ];
 
         $inputValidasi = array_merge($this->request->getPost(), [
             'nik'      => $nik,
             'nomor_kk' => $nomorKk,
+            'id_dusun' => $idDusun,
         ]);
 
         if (! $this->validateData($inputValidasi, $aturan)) {
@@ -260,7 +285,6 @@ class KependudukanController extends BaseController
 
         $namaLengkap = trim((string) $this->request->getPost('nama_lengkap'));
         $statusHub   = strtoupper(trim((string) $this->request->getPost('status_hubungan_keluarga')));
-        $idDusun     = (int) $this->request->getPost('id_dusun');
         $alamat      = mb_strtoupper(trim((string) $this->request->getPost('alamat_sekarang')), 'UTF-8');
 
         $kk = $this->kkModel->where('nomor_kk', $nomorKk)->first();
@@ -318,11 +342,11 @@ class KependudukanController extends BaseController
 
     public function daftarKk()
     {
-        $adminData   = session('admin_data') ?? [];
-        $dusunTugas  = ! empty($adminData['id_dusun']) && empty($adminData['super_admin'])
-            ? (int) $adminData['id_dusun']
-            : null;
+        if (! punya_akses('keluarga', 'lihat')) {
+            return redirect()->to('/admin/dashboard')->with('error', 'Anda tidak memiliki hak akses untuk melihat data Kartu Keluarga.');
+        }
 
+        $dusunTugas  = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
         $kataKunci   = trim((string) $this->request->getGet('q'));
         $filterDusun = $dusunTugas ?: (int) $this->request->getGet('dusun');
 
@@ -330,7 +354,7 @@ class KependudukanController extends BaseController
         $daftarDusun = $db->table('dusun')->where('aktif', 1)->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
 
         return view('admin/kependudukan/kartu_keluarga', [
-            'judulHalaman'  => 'Data Kartu Keluarga',
+            'judul_halaman' => 'Data Kartu Keluarga',
             'daftarKk'      => $this->kkModel->daftarLengkap($kataKunci, $filterDusun ?: null)->paginate(20, 'kk'),
             'pager'         => $this->kkModel->pager,
             'daftarDusun'   => $daftarDusun,
@@ -342,14 +366,20 @@ class KependudukanController extends BaseController
 
     public function detailKk(string $nomorKk)
     {
+        if (! punya_akses('keluarga', 'lihat')) {
+            return redirect()->to('/admin/dashboard')->with('error', 'Anda tidak memiliki hak akses untuk melihat rincian Kartu Keluarga.');
+        }
+
+        $dusunTugas    = filter_dusun_aktif() ? (int) filter_dusun_aktif() : null;
         $nomorKkBersih = preg_replace('/\D/', '', $nomorKk);
+
         $kk = $this->kkModel->select('kartu_keluarga.*, dusun.nama_dusun')
             ->join('dusun', 'dusun.id = kartu_keluarga.id_dusun', 'left')
             ->where('kartu_keluarga.nomor_kk', $nomorKkBersih)
             ->first();
 
-        if (! $kk) {
-            return redirect()->to('/admin/kependudukan/kk')->with('error', 'Nomor Kartu Keluarga tidak ditemukan.');
+        if (! $kk || ($dusunTugas && (int) $kk['id_dusun'] !== $dusunTugas)) {
+            return redirect()->to('/admin/kependudukan/kk')->with('error', 'Nomor Kartu Keluarga tidak ditemukan atau berada di luar wilayah tugas Anda.');
         }
 
         $anggota = $this->pendudukModel->where('nomor_kk', $nomorKkBersih)
@@ -357,9 +387,9 @@ class KependudukanController extends BaseController
             ->findAll();
 
         return view('admin/kependudukan/detail_kk', [
-            'judulHalaman' => 'Rincian Kartu Keluarga',
-            'kk'           => $kk,
-            'anggota'      => $anggota,
+            'judul_halaman' => 'Rincian Kartu Keluarga',
+            'kk'            => $kk,
+            'anggota'       => $anggota,
         ]);
     }
 }

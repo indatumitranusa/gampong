@@ -1,18 +1,19 @@
 <?php
-$admin = perangkat_login();
-$segmenAktif = uri_string();
-$sebutanDesa = pengaturan_desa('sebutan_desa', 'Desa');
-$namaDesa = pengaturan_desa('nama_desa', '');
+$admin       = perangkat_login();$segmenAktif = uri_string();
+$sebutanDesa = pengaturan_desa('sebutan_desa', 'Desa');$namaDesa    = pengaturan_desa('nama_desa', '');
 $isSuperAdmin = (int) ($admin['super_admin'] ?? 0) === 1;
 
-$tampilGrupPemerintahan = $isSuperAdmin
+$versiCss = is_file(FCPATH . 'assets/css/app.css') ? filemtime(FCPATH . 'assets/css/app.css') : '1';
+$versiJs  = is_file(FCPATH . 'assets/js/app.js') ? filemtime(FCPATH . 'assets/js/app.js') : '1';
+
+$tampilGrupPemerintahan =$isSuperAdmin
     || punya_akses_modul('pengaturan_desa')
     || punya_akses_modul('perangkat_desa')
     || punya_akses_modul('pengaturan_notifikasi')
     || punya_akses_modul('akun_perangkat')
     || punya_akses_modul('akun_warga');
 
-$tampilGrupSistem = $isSuperAdmin
+$tampilGrupSistem =$isSuperAdmin
     || punya_akses_modul('pengaturan_sistem')
     || punya_akses_modul('pengaturan_publik')
     || punya_akses_modul('log_sistem')
@@ -23,8 +24,8 @@ $tampilGrupSistem = $isSuperAdmin
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title><?= esc($judul_halaman ?? 'Administrasi') ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
-    <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
+    <title><?= esc($judul_halaman ?? 'Administrasi') ?> - <?= esc($sebutanDesa . ' ' .$namaDesa) ?></title>
+    <link rel="stylesheet" href="<?= base_url('assets/css/app.css?v=' . $versiCss) ?>">
 </head>
 <body>
 <div class="panel-pembungkus">
@@ -35,7 +36,7 @@ $tampilGrupSistem = $isSuperAdmin
             <div class="sidebar-brand-kiri">
                 <div class="sidebar-brand-ikon"><?= esc(strtoupper(substr($namaDesa ?: 'DS', 0, 2))) ?></div>
                 <div class="sidebar-brand-teks">
-                    <div class="sidebar-brand-judul"><?= esc($sebutanDesa . ' ' . $namaDesa) ?></div>
+                    <div class="sidebar-brand-judul"><?= esc($sebutanDesa . ' ' .$namaDesa) ?></div>
                     <div class="sidebar-brand-sub">Panel Pemerintahan</div>
                 </div>
             </div>
@@ -55,21 +56,21 @@ $tampilGrupSistem = $isSuperAdmin
                 <div class="sidebar-grup-judul">Kependudukan</div>
 
                 <?php if (punya_akses('penduduk', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Data Penduduk standar Dukcapil akan dibangun pada langkah berikutnya." class="sidebar-link">
+                    <a href="<?= site_url('admin/kependudukan/penduduk') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/kependudukan/penduduk') ? 'aktif' : '' ?>">
                         <span data-ikon="penduduk"></span>
                         <span>Data Penduduk</span>
                     </a>
                 <?php endif; ?>
 
                 <?php if (punya_akses('keluarga', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Data Keluarga dan rincian Kartu Keluarga akan dibangun bersama pusat data kependudukan." class="sidebar-link">
+                    <a href="<?= site_url('admin/kependudukan/kk') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/kependudukan/kk') ? 'aktif' : '' ?>">
                         <span data-ikon="keluarga"></span>
                         <span>Data Keluarga</span>
                     </a>
                 <?php endif; ?>
 
                 <?php if (punya_akses('mutasi', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Mutasi Penduduk untuk kelahiran, kematian, pindah, datang, dan pemulihan data akan dibangun pada tahap kependudukan." class="sidebar-link">
+                    <a href="#" data-tahap-berikutnya="Modul Mutasi Penduduk untuk kelahiran, kematian, pindah, datang, dan pemulihan data akan dibangun pada tahap berikutnya." class="sidebar-link">
                         <span data-ikon="mutasi"></span>
                         <span>Mutasi Penduduk</span>
                     </a>
@@ -302,11 +303,11 @@ $tampilGrupSistem = $isSuperAdmin
         </main>
 
         <footer class="panel-footer">
-            <span>Sistem Informasi Pemerintahan <?= esc($sebutanDesa . ' ' . $namaDesa) ?></span>
+            <span>Sistem Informasi Pemerintahan <?= esc($sebutanDesa . ' ' .$namaDesa) ?></span>
             <span>Kode Wilayah: <?= esc(pengaturan_desa('kode_wilayah_kemendagri', '-')) ?></span>
         </footer>
     </div>
 </div>
-<script src="<?= base_url('assets/js/app.js') ?>"></script>
+<script src="<?= base_url('assets/js/app.js?v=' . $versiJs) ?>"></script>
 </body>
 </html>

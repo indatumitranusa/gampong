@@ -1,22 +1,17 @@
+<?= $this->extend('admin/layout') ?>
+
+<?= $this->section('konten') ?>
+
 <?php
 $aksiForm = $mode === 'ubah'
     ? site_url('admin/kependudukan/penduduk/perbarui/' . $penduduk['id'])
     : site_url('admin/kependudukan/penduduk/simpan');
 ?>
 
-<?php if (session()->getFlashdata('error')) : ?>
-    <div class="pemberitahuan pemberitahuan-error">
-        <div class="pemberitahuan-isi">
-            <span data-ikon="peringatan" class="ikon-kecil"></span>
-            <span><?= esc(session()->getFlashdata('error')) ?></span>
-        </div>
-    </div>
-<?php endif; ?>
-
 <div class="kartu">
     <div class="kartu-header">
         <div>
-            <div class="kartu-judul"><?= esc($judulHalaman) ?></div>
+            <div class="kartu-judul"><?= esc($judul_halaman) ?></div>
             <div class="kartu-sub">Lengkapi elemen biodata kependudukan sesuai dokumen Kartu Keluarga atau KTP-el</div>
         </div>
         <a href="<?= site_url('admin/kependudukan/penduduk') ?>" class="tombol tombol-garis tombol-kecil">
@@ -185,8 +180,11 @@ $aksiForm = $mode === 'ubah'
         <div class="grid-3">
             <div class="form-grup">
                 <label class="form-label" for="id_dusun">Wilayah Dusun *</label>
-                <?php $idDusun = old('id_dusun', $penduduk['id_dusun'] ?? ''); ?>
-                <select id="id_dusun" name="id_dusun" class="form-kontrol" required>
+                <?php $idDusun = $terkunciDusun ?: old('id_dusun', $penduduk['id_dusun'] ?? ''); ?>
+                <?php if ($terkunciDusun) : ?>
+                    <input type="hidden" name="id_dusun" value="<?= (int) $terkunciDusun ?>">
+                <?php endif; ?>
+                <select id="id_dusun" name="id_dusun" class="form-kontrol" <?= $terkunciDusun ? 'disabled' : 'required' ?>>
                     <option value="">-- Pilih Dusun --</option>
                     <?php foreach ($daftarDusun as $dusun) : ?>
                         <option value="<?= $dusun['id'] ?>" <?= (int) $idDusun === (int) $dusun['id'] ? 'selected' : '' ?>>
@@ -224,3 +222,5 @@ $aksiForm = $mode === 'ubah'
         </div>
     </form>
 </div>
+
+<?= $this->endSection() ?>
