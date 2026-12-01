@@ -19,6 +19,17 @@ $routes->post('admin/logout', 'AuthController::logoutAdmin');
 // Area Terlindungi Perangkat Desa
 $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->get('dashboard', 'Admin\DashboardController::index');
+
+    $routes->group('kependudukan', static function ($routes) {
+        $routes->get('penduduk', 'Admin\KependudukanController::index');
+        $routes->get('penduduk/tambah', 'Admin\KependudukanController::tambah');
+        $routes->post('penduduk/simpan', 'Admin\KependudukanController::simpan');
+        $routes->get('penduduk/ubah/(:num)', 'Admin\KependudukanController::ubah/$1');
+        $routes->post('penduduk/perbarui/(:num)', 'Admin\KependudukanController::perbarui/$1');
+
+        $routes->get('kk', 'Admin\KependudukanController::daftarKk');
+        $routes->get('kk/(:segment)', 'Admin\KependudukanController::detailKk/$1');
+    });
 });
 
 // Area Terlindungi Warga

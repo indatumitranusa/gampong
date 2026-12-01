@@ -1,6 +1,8 @@
 <?php
 $sebutanDesa = pengaturan_desa('sebutan_desa', 'Desa');
-$namaDesa = pengaturan_desa('nama_desa', '');
+$namaDesa    = pengaturan_desa('nama_desa', '');
+$versiCss    = is_file(FCPATH . 'assets/css/app.css') ? filemtime(FCPATH . 'assets/css/app.css') : '1';
+$versiJs     = is_file(FCPATH . 'assets/js/app.js') ? filemtime(FCPATH . 'assets/js/app.js') : '1';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -8,7 +10,7 @@ $namaDesa = pengaturan_desa('nama_desa', '');
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Portal Layanan Warga - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
-    <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
+    <link rel="stylesheet" href="<?= base_url('assets/css/app.css?v=' . $versiCss) ?>">
 </head>
 <body>
 <div class="auth-pembungkus">
@@ -45,16 +47,19 @@ $namaDesa = pengaturan_desa('nama_desa', '');
             <?= csrf_field() ?>
 
             <div class="form-grup">
-                <label class="form-label" for="nik">Nomor Induk Kependudukan (16 Digit NIK)</label>
+                <label class="form-label" for="nik">Nomor Induk Kependudukan</label>
                 <input
                     type="text"
                     id="nik"
                     name="nik"
-                    class="form-kontrol"
+                    class="form-kontrol input-bebas"
                     data-nik
                     inputmode="numeric"
                     pattern="[0-9]{16}"
                     maxlength="16"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
                     placeholder="Masukkan 16 digit NIK"
                     value="<?= esc(old('nik')) ?>"
                     required
@@ -69,7 +74,11 @@ $namaDesa = pengaturan_desa('nama_desa', '');
                         type="password"
                         id="password"
                         name="password"
-                        class="form-kontrol"
+                        class="form-kontrol input-bebas"
+                        data-no-format
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
                         placeholder="Masukkan kata sandi akun"
                         required
                     >
@@ -97,6 +106,6 @@ $namaDesa = pengaturan_desa('nama_desa', '');
         </div>
     </div>
 </div>
-<script src="<?= base_url('assets/js/app.js') ?>"></script>
+<script src="<?= base_url('assets/js/app.js?v=' . $versiJs) ?>"></script>
 </body>
 </html>

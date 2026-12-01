@@ -1549,6 +1549,7 @@ a {
         width: 100%;
     }
 }
+
 /* Submenu Bertingkat pada Bilah Samping Admin */
 .sidebar-grup-item {
     margin-bottom: 3px;
@@ -1655,4 +1656,17 @@ a {
     background-color: rgba(15, 81, 50, 0.45);
     color: #ffffff;
     font-weight: 600;
+}
+
+/* Aturan Pengetikan Huruf Khusus Data Kependudukan (Opt-In) */
+.input-kapital {
+    text-transform: uppercase;
+}
+
+input[type="password"],
+input[type="email"],
+input[type="url"],
+.input-bebas,
+.input-nama-gelar {
+    text-transform: none !important;
 }

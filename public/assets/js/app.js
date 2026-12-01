@@ -58,23 +58,67 @@
     document.addEventListener('DOMContentLoaded', function () {
         renderIkonDalam(document);
 
-        // 1. Pemformatan Otomatis Huruf Besar Awal Kata & Penyaringan 16 Digit NIK/KK
+        // Matikan kapitalisasi otomatis keyboard HP pada halaman login & kolom bebas
+        const sedangDiHalamanLogin =
+            window.location.pathname.toLowerCase().includes('/login') ||
+            document.querySelector('.auth-pembungkus') !== null;
+
+        if (sedangDiHalamanLogin) {
+            document.querySelectorAll('input').forEach(function (inp) {
+                inp.setAttribute('autocapitalize', 'none');
+                inp.setAttribute('autocorrect', 'off');
+                inp.setAttribute('spellcheck', 'false');
+            });
+        }
+
+        // 1. Penyaringan 16 Digit NIK/KK & Pemformatan Huruf Khusus Data Kependudukan (Opt-In)
         document.addEventListener('input', function (e) {
             const target = e.target;
             if (!target) return;
 
+            // Penyaringan angka 16 digit untuk NIK dan Nomor KK
             if (target.hasAttribute('data-nik') || target.hasAttribute('data-kk')) {
                 target.value = target.value.replace(/\D/g, '').slice(0, 16);
                 return;
             }
 
+            // Jangan pernah ubah huruf di halaman login, kolom sandi (termasuk saat tombol lihat sandi aktif),
+            // kolom email/url/angka, maupun kolom bebas & nama penduduk yang memakai gelar
+            if (sedangDiHalamanLogin) return;
+
             const tipeDikecualikan = ['password', 'email', 'number', 'url', 'date', 'hidden', 'file'];
             if (
-                (target.tagName === 'INPUT' && !tipeDikecualikan.includes(target.type)) ||
-                target.tagName === 'TEXTAREA'
+                tipeDikecualikan.includes(target.type) ||
+                target.closest('.input-sandi-grup') ||
+                target.hasAttribute('data-no-format') ||
+                target.hasAttribute('data-bebas') ||
+                target.hasAttribute('data-nama-gelar') ||
+                target.classList.contains('input-bebas') ||
+                target.classList.contains('input-nama-gelar')
             ) {
-                if (target.hasAttribute('data-no-format')) return;
+                return;
+            }
 
+            const isInputTeks = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA';
+            if (!isInputTeks) return;
+
+            // Mode A: HURUF KAPITAL PENUH (untuk kolom standar Dukcapil seperti tempat lahir, alamat, pekerjaan, nama orang tua)
+            if (target.hasAttribute('data-kapital') || target.classList.contains('input-kapital')) {
+                const posisiKursor = target.selectionStart;
+                const teksAsli = target.value;
+                const teksKapital = teksAsli.toUpperCase();
+
+                if (teksAsli !== teksKapital) {
+                    target.value = teksKapital;
+                    if (typeof posisiKursor === 'number') {
+                        target.setSelectionRange(posisiKursor, posisiKursor);
+                    }
+                }
+                return;
+            }
+
+            // Mode B: Huruf Besar Awal Kata (hanya jika diberi atribut data-kapital-kata atau kelas .input-kapital-kata)
+            if (target.hasAttribute('data-kapital-kata') || target.classList.contains('input-kapital-kata')) {
                 const posisiKursor = target.selectionStart;
                 const teksAsli = target.value;
                 const teksTerformat = teksAsli
