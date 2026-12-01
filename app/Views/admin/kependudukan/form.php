@@ -139,8 +139,8 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
                     type="text"
                     id="tempat_lahir"
                     name="tempat_lahir"
-                    class="form-kontrol input-kapital"
-                    data-kapital
+                    class="form-kontrol input-judul"
+                    data-judul
                     autocomplete="off"
                     value="<?= esc($penduduk['tempat_lahir'] ?? '') ?>"
                     required
@@ -308,7 +308,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
 
             <div class="form-grup">
                 <label class="form-label" for="nama_ayah">Nama Lengkap Ayah *</label>
-                <input type="text" id="nama_ayah" name="nama_ayah" class="form-kontrol input-kapital" data-kapital autocomplete="off" value="<?= esc($penduduk['nama_ayah'] ?? '') ?>" required>
+                <input type="text" id="nama_ayah" name="nama_ayah" class="form-kontrol input-nama-gelar" data-nama-gelar autocomplete="off" value="<?= esc($penduduk['nama_ayah'] ?? '') ?>" required>
             </div>
 
             <div class="form-grup">
@@ -318,7 +318,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
 
             <div class="form-grup">
                 <label class="form-label" for="nama_ibu">Nama Lengkap Ibu *</label>
-                <input type="text" id="nama_ibu" name="nama_ibu" class="form-kontrol input-kapital" data-kapital autocomplete="off" value="<?= esc($penduduk['nama_ibu'] ?? '') ?>" required>
+                <input type="text" id="nama_ibu" name="nama_ibu" class="form-kontrol input-nama-gelar" data-nama-gelar autocomplete="off" value="<?= esc($penduduk['nama_ibu'] ?? '') ?>" required>
             </div>
         </div>
 
@@ -407,6 +407,53 @@ document.addEventListener('DOMContentLoaded', function () {
                 el.value = angka;
             }
         });
+    function formatTitleCase(teks) {
+    return teks.toLowerCase().replace(/(^|[\s\-\/(\.])([a-z\u00C0-\u017F])/g, function (_, pemisah, huruf) {
+        return pemisah + huruf.toUpperCase();
+    });
+}
+
+function formatNamaGelar(teks) {
+    const kamusGelar = {
+        'dr': 'Dr.', 'drs': 'Drs.', 'dra': 'Dra.', 'ir': 'Ir.', 'prof': 'Prof.',
+        'h': 'H.', 'hj': 'Hj.', 'tgk': 'Tgk.', 't': 'T.', 'cut': 'Cut', 'pocut': 'Pocut',
+        'sh': 'S.H.', 'se': 'S.E.', 'st': 'S.T.', 'si': 'S.I.', 'ss': 'S.S.',
+        'spd': 'S.Pd.', 'spdi': 'S.Pd.I.', 'skom': 'S.Kom.', 'ssos': 'S.Sos.',
+        'skep': 'S.Kep.', 'skm': 'S.K.M.', 'sag': 'S.Ag.', 'sip': 'S.I.P.',
+        'sp': 'S.P.', 'spi': 'S.Pi.', 'spt': 'S.Pt.', 'sfarm': 'S.Farm.', 'spsi': 'S.Psi.',
+        'mh': 'M.H.', 'mm': 'M.M.', 'mt': 'M.T.', 'msi': 'M.Si.', 'mpd': 'M.Pd.',
+        'mkom': 'M.Kom.', 'mkes': 'M.Kes.', 'mag': 'M.Ag.', 'map': 'M.A.P.', 'mak': 'M.Ak.',
+        'amd': 'A.Md.', 'amdkeb': 'A.Md.Keb.', 'amdkep': 'A.Md.Kep.', 'amdpd': 'A.Md.Pd.',
+        'phd': 'Ph.D.', 'msc': 'M.Sc.', 'ma': 'M.A.', 'mba': 'M.B.A.', 'ners': 'Ners'
+    };
+
+    return teks.split(/(\s+|,)/).map(function (bagian) {
+        if (/^(\s+|,)*$/.test(bagian)) return bagian;
+        const kunci = bagian.replace(/\./g, '').toLowerCase();
+        if (kamusGelar[kunci]) {
+            return kamusGelar[kunci];
+        }
+        if (bagian.includes('.')) {
+            return bagian.split('.').map(function (seg) {
+                if (!seg) return '';
+                return seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase();
+            }).join('.');
+        }
+        return formatTitleCase(bagian);
+    }).join('');
+}
+
+document.querySelectorAll('[data-nama-gelar]').forEach(function (el) {
+    el.addEventListener('blur', function () {
+        el.value = formatNamaGelar(el.value.trim());
+    });
+});
+
+document.querySelectorAll('[data-judul]').forEach(function (el) {
+    el.addEventListener('blur', function () {
+        el.value = formatTitleCase(el.value.trim());
+    });
+});
     });
 
     // 2. Validasi Anti Ganda NIK Real-Time
@@ -450,16 +497,16 @@ document.addEventListener('DOMContentLoaded', function () {
     // 3. Pengisian Otomatis Ayah & Ibu jika Hubungan = Anak
     function terapkanOrangTuaJikaAnak() {
         if (!dataKkTerakhir || !dataKkTerakhir.ditemukan) return;
-        const statusDipilih = (selectHub.value || '').trim().toUpperCase();
+        const statusDipilih = (selectHub.value || '').trim().formatNamaGelar();
         if (statusDipilih !== 'ANAK') return;
 
         if (dataKkTerakhir.ayah) {
-            if (dataKkTerakhir.ayah.nik) inputNikAyah.value = dataKkTerakhir.ayah.nik;
-            if (dataKkTerakhir.ayah.nama) inputNamaAyah.value = dataKkTerakhir.ayah.nama.toUpperCase();
+        if (dataKkTerakhir.ayah.nik) inputNikAyah.value = dataKkTerakhir.ayah.nik;
+        if (dataKkTerakhir.ayah.nama) inputNamaAyah.value = formatNamaGelar(dataKkTerakhir.ayah.nama);
         }
         if (dataKkTerakhir.ibu) {
-            if (dataKkTerakhir.ibu.nik) inputNikIbu.value = dataKkTerakhir.ibu.nik;
-            if (dataKkTerakhir.ibu.nama) inputNamaIbu.value = dataKkTerakhir.ibu.nama.toUpperCase();
+        if (dataKkTerakhir.ibu.nik) inputNikIbu.value = dataKkTerakhir.ibu.nik;
+        if (dataKkTerakhir.ibu.nama) inputNamaIbu.value = formatNamaGelar(dataKkTerakhir.ibu.nama);
         }
     }
 
