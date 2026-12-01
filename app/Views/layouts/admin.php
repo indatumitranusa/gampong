@@ -170,17 +170,17 @@ $tampilGrupSistem = $isSuperAdmin
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses('perangkat_desa', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Perangkat Desa untuk mengelola struktur jabatan dan daftar perangkat pemerintahan akan dibangun pada tahap pengaturan." class="sidebar-link">
-                        <span data-ikon="perangkat"></span>
-                        <span>Perangkat <?= esc($sebutanDesa) ?></span>
-                    </a>
-                <?php endif; ?>
-
                 <?php if (punya_akses('pengaturan_notifikasi', 'lihat')) : ?>
                     <a href="#" data-tahap-berikutnya="Modul Pengaturan Notifikasi untuk konfigurasi integrasi bot Telegram dan pemberitahuan otomatis akan dibangun pada tahap pengaturan." class="sidebar-link">
                         <span data-ikon="notifikasi"></span>
                         <span>Pengaturan Notifikasi</span>
+                    </a>
+                <?php endif; ?>
+
+                <?php if (punya_akses('perangkat_desa', 'lihat')) : ?>
+                    <a href="#" data-tahap-berikutnya="Modul Perangkat Desa untuk mengelola struktur jabatan dan daftar perangkat pemerintahan akan dibangun pada tahap pengaturan." class="sidebar-link">
+                        <span data-ikon="perangkat"></span>
+                        <span>Perangkat <?= esc($sebutanDesa) ?></span>
                     </a>
                 <?php endif; ?>
 
