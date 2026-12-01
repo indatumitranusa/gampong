@@ -8,7 +8,17 @@ class TambahPengaturanPublik extends Migration
 {
     public function up()
     {
-        $fields = [
+        if (! $this->db->tableExists('pengaturan_desa')) {
+            return;
+        }
+
+        $definisiKolom = [
+            'kode_pos' => [
+                'type'       => 'VARCHAR',
+                'constraint' => 10,
+                'null'       => true,
+                'after'      => 'alamat_kantor',
+            ],
             'nama_kepala_desa' => [
                 'type'       => 'VARCHAR',
                 'constraint' => 150,
@@ -56,23 +66,21 @@ class TambahPengaturanPublik extends Migration
             ],
         ];
 
-        $this->forge->addColumn('pengaturan_desa', $fields);
-
-        $this->db->table('pengaturan_desa')->where('id', 1)->update([
-            'nama_kepala_desa' => 'Syarifuddin',
-            'telepon_kantor'   => '085189818188',
-            'email_kantor'     => 'bantayanbarat.id@gmail.com',
-            'jam_layanan'      => 'Senin - Jumat, Pukul 08.00 - 16.00 WIB',
-            'judul_sambutan'   => 'Mewujudkan Tata Kelola Pemerintahan yang Transparan dan Melayani',
-            'isi_sambutan'     => 'Portal digital ini hadir sebagai wujud keterbukaan informasi publik dan percepatan pelayanan administrasi kependudukan bagi seluruh masyarakat secara mandiri, akuntabel, dan terpadu.',
-            'visi_desa'        => 'Terwujudnya masyarakat yang mandiri, sejahtera, berdaya saing, dan berlandaskan nilai keagamaan serta kearifan lokal.',
-            'misi_desa'        => "1. Meningkatkan kualitas pelayanan publik yang cepat, transparan, dan berbasis teknologi.\n2. Memperkuat tata kelola pemerintahan yang bersih dan akuntabel.\n3. Mendorong pemberdayaan ekonomi masyarakat dan ketahanan sosial warga.",
-        ]);
+        foreach ($definisiKolom as $namaKolom => $opsi) {
+            if (! $this->db->fieldExists($namaKolom, 'pengaturan_desa')) {
+                $this->forge->addColumn('pengaturan_desa', [$namaKolom => $opsi]);
+            }
+        }
     }
 
     public function down()
     {
-        $this->forge->dropColumn('pengaturan_desa', [
+        if (! $this->db->tableExists('pengaturan_desa')) {
+            return;
+        }
+
+        $kolom = [
+            'kode_pos',
             'nama_kepala_desa',
             'telepon_kantor',
             'email_kantor',
@@ -81,6 +89,12 @@ class TambahPengaturanPublik extends Migration
             'isi_sambutan',
             'visi_desa',
             'misi_desa',
-        ]);
+        ];
+
+        foreach ($kolom as $namaKolom) {
+            if ($this->db->fieldExists($namaKolom, 'pengaturan_desa')) {
+                $this->forge->dropColumn('pengaturan_desa', $namaKolom);
+            }
+        }
     }
 }
