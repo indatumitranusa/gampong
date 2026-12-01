@@ -27,6 +27,9 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->get('penduduk/ubah/(:num)', 'Admin\KependudukanController::ubah/$1');
         $routes->post('penduduk/perbarui/(:num)', 'Admin\KependudukanController::perbarui/$1');
 
+        $routes->get('cek-nik', 'Admin\KependudukanController::cekNik');
+        $routes->get('cek-kk', 'Admin\KependudukanController::cekKk');
+
         $routes->get('kk', 'Admin\KependudukanController::daftarKk');
         $routes->get('kk/(:segment)', 'Admin\KependudukanController::detailKk/$1');
     });
