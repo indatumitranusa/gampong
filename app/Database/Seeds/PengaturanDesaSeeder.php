@@ -14,7 +14,7 @@ class PengaturanDesaSeeder extends Seeder
             'nama_kecamatan'          => 'Idi Tunong',
             'nama_kabupaten'          => 'Aceh Timur',
             'nama_provinsi'           => 'Aceh',
-            'alamat_kantor'           => 'Jln. Idi-Keude Gerubak,Gampong Bantayan Barat, Kecamatan Idi Tunong',
+            'alamat_kantor'           => 'Jln. Idi-Keude Gerubak, Km.3',
             'kode_pos'                => '24454',
             'sebutan_desa'            => 'Gampong',
             'sebutan_kepala_desa'     => 'Keuchik',

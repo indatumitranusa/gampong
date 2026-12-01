@@ -59,9 +59,9 @@ class TambahPengaturanPublik extends Migration
         $this->forge->addColumn('pengaturan_desa', $fields);
 
         $this->db->table('pengaturan_desa')->where('id', 1)->update([
-            'nama_kepala_desa' => 'H. Sulaiman',
-            'telepon_kantor'   => '0646-000000',
-            'email_kantor'     => 'kantor@gampong.local',
+            'nama_kepala_desa' => 'Syarifuddin',
+            'telepon_kantor'   => '085189818188',
+            'email_kantor'     => 'bantayanbarat.id@gmail.com',
             'jam_layanan'      => 'Senin - Jumat, Pukul 08.00 - 16.00 WIB',
             'judul_sambutan'   => 'Mewujudkan Tata Kelola Pemerintahan yang Transparan dan Melayani',
             'isi_sambutan'     => 'Portal digital ini hadir sebagai wujud keterbukaan informasi publik dan percepatan pelayanan administrasi kependudukan bagi seluruh masyarakat secara mandiri, akuntabel, dan terpadu.',
