@@ -41,7 +41,7 @@ class Session extends BaseConfig
      * The number of SECONDS you want the session to last.
      * Setting to 0 (zero) means expire when the browser is closed.
      */
-    public int $expiration = 7200;
+    public int $expiration = 3600;
 
     /**
      * --------------------------------------------------------------------------
@@ -111,7 +111,7 @@ class Session extends BaseConfig
      * Time (microseconds) to wait if lock cannot be acquired.
      * The default is 100,000 microseconds (= 0.1 seconds).
      */
-    public int $lockRetryInterval = 100_000;
+    public int $lockRetryInterval = 100;
 
     /**
      * --------------------------------------------------------------------------
