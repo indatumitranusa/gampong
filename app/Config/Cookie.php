@@ -9,13 +9,13 @@ class Cookie extends BaseConfig
 {
     public string $prefix = 'desa_';
 
-    public $expires = 0;
+    public $expires = 3600;
 
     public string $path = '/';
 
     public string $domain = '';
 
-    public bool $secure = false;
+    public bool $secure = true;
 
     public bool $httponly = true;
 
