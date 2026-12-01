@@ -18,10 +18,20 @@ jobs:
           port: ${{ secrets.PORT }}
           script: |
             set -e
+            export PATH="$HOME/bin:/usr/local/bin:/opt/cpanel/composer/bin:$PATH"
             cd ~/aplikasi-ci
             git pull origin main
-            composer install --no-dev --optimize-autoloader
-            php spark migrate --all
+
+            PHP_BIN=$(command -v php || ls /opt/cpanel/ea-php8*/root/usr/bin/php 2>/dev/null | tail -n 1)
+
+            if command -v composer >/dev/null 2>&1; then
+              composer install --no-dev --optimize-autoloader
+            elif [ -f /opt/cpanel/composer/bin/composer ]; then
+              $PHP_BIN /opt/cpanel/composer/bin/composer install --no-dev --optimize-autoloader
+            fi
+
+            $PHP_BIN spark migrate --all
+
             mkdir -p writable/cache writable/logs writable/session writable/uploads
             chmod -R 775 writable
             cp -f ~/public_html/index.php /tmp/index_ci_backup.php
