@@ -8,6 +8,20 @@ class App extends BaseConfig
 {
     public string $baseURL = 'http://gampong.local/';
 
+    public function __construct()
+    {
+        if (! empty($_SERVER['HTTP_HOST'])) {
+            $isHttps = (! empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+                || ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443);
+
+            $protokol      = $isHttps ? 'https://' : 'http://';
+            $this->baseURL = $protokol . $_SERVER['HTTP_HOST'] . '/';
+        }
+
+        parent::__construct();
+    }
+
     public array $allowedHostnames = [];
 
     public string $indexPage = '';
