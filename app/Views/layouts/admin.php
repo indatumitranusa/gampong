@@ -10,6 +10,7 @@ $versiJs  = is_file(FCPATH . 'assets/js/app.js') ? filemtime(FCPATH . 'assets/js
 
 $tampilGrupPemerintahan = $isSuperAdmin
     || punya_akses_modul('pengaturan_desa')
+    || punya_akses_modul('pengaturan_wilayah')
     || punya_akses_modul('perangkat_desa')
     || punya_akses_modul('pengaturan_notifikasi')
     || punya_akses_modul('akun_perangkat')
@@ -20,6 +21,13 @@ $tampilGrupSistem = $isSuperAdmin
     || punya_akses_modul('pengaturan_publik')
     || punya_akses_modul('log_sistem')
     || punya_akses_modul('server');
+
+$namaProfilLogin = trim((string) ($admin['nama_lengkap'] ?? 'Perangkat'));
+$bagianNamaLogin = preg_split('/\s+/', $namaProfilLogin) ?: ['PR'];
+$inisialLogin    = strtoupper(
+    substr($bagianNamaLogin[0] ?? 'P', 0, 1)
+    . (isset($bagianNamaLogin[1]) ? substr($bagianNamaLogin[1], 0, 1) : substr($bagianNamaLogin[0] ?? 'R', 1, 1))
+);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -37,9 +45,150 @@ $tampilGrupSistem = $isSuperAdmin
         [data-kapital] {
             text-transform: uppercase !important;
         }
+
+        /* Indikator progres navigasi tanpa reload */
+        #pjaxProgressBar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            width: 0%;
+            background: linear-gradient(90deg, var(--warna-utama, #0f766e), #14b8a6);
+            z-index: 99999;
+            opacity: 0;
+            pointer-events: none;
+            transition: width 0.25s ease, opacity 0.2s ease;
+        }
+        .panel-konten.sedang-memuat {
+            opacity: 0.55;
+            pointer-events: none;
+            transition: opacity 0.15s ease;
+        }
+
+        /* Dropdown Profil Topbar */
+        .profil-dropdown-wrap {
+            position: relative;
+        }
+        .profil-dropdown-tombol {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 5px 10px 5px 6px;
+            cursor: pointer;
+            text-align: right;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .profil-dropdown-tombol:hover,
+        .profil-dropdown-tombol[aria-expanded="true"] {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+        .profil-avatar-bulat {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background: var(--warna-utama, #0f766e);
+            color: #ffffff;
+            font-size: 0.8rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            letter-spacing: 0.03em;
+        }
+        .profil-dropdown-panah {
+            color: #64748b;
+            transition: transform 0.18s ease;
+            flex-shrink: 0;
+        }
+        .profil-dropdown-tombol[aria-expanded="true"] .profil-dropdown-panah {
+            transform: rotate(180deg);
+        }
+        .profil-dropdown-menu {
+            position: absolute;
+            top: calc(100% + 8px);
+            right: 0;
+            width: 256px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+            padding: 6px;
+            z-index: 1200;
+            display: none;
+        }
+        .profil-dropdown-menu.terbuka {
+            display: block;
+        }
+        .profil-dropdown-header {
+            padding: 10px 12px;
+            border-bottom: 1px solid #f1f5f9;
+            margin-bottom: 6px;
+        }
+        .profil-dropdown-nama {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.3;
+        }
+        .profil-dropdown-jabatan {
+            font-size: 0.76rem;
+            color: #64748b;
+            margin-top: 2px;
+        }
+        .profil-dropdown-badge {
+            display: inline-block;
+            margin-top: 6px;
+            padding: 2px 8px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            border-radius: 999px;
+            background: #f0fdfa;
+            color: #0f766e;
+            border: 1px solid #ccfbf1;
+        }
+        .profil-dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            width: 100%;
+            padding: 9px 12px;
+            border: none;
+            background: transparent;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            font-weight: 500;
+            color: #1e293b;
+            text-decoration: none;
+            cursor: pointer;
+            text-align: left;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .profil-dropdown-item:hover {
+            background: #f8fafc;
+            color: var(--warna-utama, #0f766e);
+        }
+        .profil-dropdown-pemisah {
+            height: 1px;
+            background: #f1f5f9;
+            margin: 6px 0;
+        }
+        .profil-dropdown-item.bahaya {
+            color: #dc2626;
+        }
+        .profil-dropdown-item.bahaya:hover {
+            background: #fef2f2;
+            color: #b91c1c;
+        }
     </style>
 </head>
 <body>
+<div id="pjaxProgressBar" aria-hidden="true"></div>
+
 <div class="panel-pembungkus">
     <div id="sidebarOverlay" class="sidebar-overlay"></div>
 
@@ -90,7 +239,7 @@ $tampilGrupSistem = $isSuperAdmin
             <?php endif; ?>
 
             <!-- Kelompok 2: Pelayanan & Program -->
-            <?php if (punya_akses_modul('surat') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses_modul('pengaduan') || punya_akses_modul('event')) : ?>
+            <?php if (punya_akses_modul('surat') || punya_akses_modul('buku_administrasi') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses_modul('pengaduan') || punya_akses_modul('event')) : ?>
                 <div class="sidebar-grup-judul">Pelayanan &amp; Program</div>
 
                 <?php if (punya_akses_modul('surat')) : ?>
@@ -114,6 +263,13 @@ $tampilGrupSistem = $isSuperAdmin
                             <?php endif; ?>
                         </div>
                     </div>
+                <?php endif; ?>
+
+                <?php if (punya_akses('buku_administrasi', 'lihat')) : ?>
+                    <a href="#" data-tahap-berikutnya="Modul Buku Administrasi <?= esc($sebutanDesa) ?> sesuai standar Permendagri (Buku Peraturan, Keputusan, Inventaris, Aparat, Tanah Kas, Agenda, Ekspedisi, dan Buku Induk Penduduk) akan dibangun pada tahap berikutnya." class="sidebar-link">
+                        <span data-ikon="buku"></span>
+                        <span>Buku Administrasi <?= esc($sebutanDesa) ?></span>
+                    </a>
                 <?php endif; ?>
 
                 <?php if (punya_akses_modul('bansos')) : ?>
@@ -180,6 +336,13 @@ $tampilGrupSistem = $isSuperAdmin
                     <a href="#" data-tahap-berikutnya="Modul Pengaturan Desa bertab untuk identitas wilayah, kode Kemendagri, sebutan wilayah, logo kabupaten, logo desa opsional, logo TPG, dan favicon akan dibangun pada tahap pengaturan." class="sidebar-link">
                         <span data-ikon="pengaturan"></span>
                         <span>Pengaturan <?= esc($sebutanDesa) ?></span>
+                    </a>
+                <?php endif; ?>
+
+                <?php if (punya_akses('pengaturan_wilayah', 'lihat')) : ?>
+                    <a href="#" data-tahap-berikutnya="Modul Pengaturan Wilayah untuk mengelola pembagian wilayah administratif dusun, lorong, RT/RW, serta kepala wilayahnya akan dibangun pada tahap pengaturan." class="sidebar-link">
+                        <span data-ikon="wilayah"></span>
+                        <span>Pengaturan Wilayah</span>
                     </a>
                 <?php endif; ?>
 
@@ -276,21 +439,45 @@ $tampilGrupSistem = $isSuperAdmin
             </div>
 
             <div class="topbar-kanan">
-                <div class="profil-ringkas">
-                    <div class="profil-ringkas-nama"><?= esc($admin['nama_lengkap'] ?? '') ?></div>
-                    <div class="profil-ringkas-peran"><?= esc($admin['jabatan'] ?? '') ?></div>
-                </div>
-                <form action="<?= site_url('admin/logout') ?>" method="post" data-judul="Keluar dari Sistem" data-konfirmasi="Apakah Anda yakin ingin mengakhiri sesi kerja saat ini?" data-bahaya>
-                    <?= csrf_field() ?>
-                    <button type="submit" class="tombol tombol-bahaya tombol-kecil">
-                        <span data-ikon="keluar" class="ikon-kecil"></span>
-                        <span>Keluar</span>
+                <div class="profil-dropdown-wrap" id="wrapDropdownProfil">
+                    <button type="button" class="profil-dropdown-tombol" id="btnToggleDropdownProfil" aria-expanded="false" aria-haspopup="true" aria-controls="menuDropdownProfil">
+                        <div class="profil-ringkas">
+                            <div class="profil-ringkas-nama"><?= esc($admin['nama_lengkap'] ?? '') ?></div>
+                            <div class="profil-ringkas-peran"><?= esc($admin['jabatan'] ?? '') ?></div>
+                        </div>
+                        <span class="profil-avatar-bulat" aria-hidden="true"><?= esc($inisialLogin) ?></span>
+                        <span data-ikon="chevron-bawah" class="ikon-kecil profil-dropdown-panah"></span>
                     </button>
-                </form>
+
+                    <div class="profil-dropdown-menu" id="menuDropdownProfil" role="menu">
+                        <div class="profil-dropdown-header">
+                            <div class="profil-dropdown-nama"><?= esc($admin['nama_lengkap'] ?? '') ?></div>
+                            <div class="profil-dropdown-jabatan"><?= esc($admin['jabatan'] ?? ($isSuperAdmin ? 'Super Administrator' : 'Perangkat ' . $sebutanDesa)) ?></div>
+                            <span class="profil-dropdown-badge">
+                                <?= filter_dusun_aktif() ? esc($admin['nama_dusun']) : 'Wilayah: Seluruh ' . esc($sebutanDesa) ?>
+                            </span>
+                        </div>
+
+                        <a href="#" data-tahap-berikutnya="Halaman Pengaturan Akun untuk memperbarui profil, username, dan kata sandi akun yang sedang login akan dibangun pada tahap manajemen akun." class="profil-dropdown-item" role="menuitem">
+                            <span data-ikon="pengaturan" class="ikon-kecil"></span>
+                            <span>Pengaturan Akun</span>
+                        </a>
+
+                        <div class="profil-dropdown-pemisah"></div>
+
+                        <form action="<?= site_url('admin/logout') ?>" method="post" data-judul="Keluar dari Sistem" data-konfirmasi="Apakah Anda yakin ingin mengakhiri sesi kerja saat ini?" data-bahaya>
+                            <?= csrf_field() ?>
+                            <button type="submit" class="profil-dropdown-item bahaya" role="menuitem">
+                                <span data-ikon="keluar" class="ikon-kecil"></span>
+                                <span>Keluar</span>
+                            </button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </header>
 
-        <main class="panel-konten">
+        <main class="panel-konten" id="panelKontenUtama">
             <?php if (session()->getFlashdata('sukses')) : ?>
                 <div class="pemberitahuan pemberitahuan-sukses">
                     <div class="pemberitahuan-isi">
@@ -503,7 +690,6 @@ $tampilGrupSistem = $isSuperAdmin
         const sedangMenghapus = Boolean(e.inputType && e.inputType.startsWith('delete'));
         formatElemenLive(target, false, sedangMenghapus);
 
-        // Pastikan ulang setelah siklus render browser/keyboard selesai
         setTimeout(function () {
             if (document.activeElement === target) {
                 formatElemenLive(target, false, sedangMenghapus);
@@ -539,6 +725,354 @@ $tampilGrupSistem = $isSuperAdmin
             }
         });
     }, true);
+})();
+
+/* ==========================================================================
+   DROPDOWN PROFIL PENGGUNA DI TOPBAR KANAN
+   ========================================================================== */
+(function () {
+    'use strict';
+
+    const wrapDropdown = document.getElementById('wrapDropdownProfil');
+    const btnToggle    = document.getElementById('btnToggleDropdownProfil');
+    const menuDropdown = document.getElementById('menuDropdownProfil');
+
+    if (!wrapDropdown || !btnToggle || !menuDropdown) return;
+
+    function tutupDropdownProfil() {
+        menuDropdown.classList.remove('terbuka');
+        btnToggle.setAttribute('aria-expanded', 'false');
+    }
+
+    btnToggle.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const akanBuka = !menuDropdown.classList.contains('terbuka');
+        if (akanBuka) {
+            menuDropdown.classList.add('terbuka');
+            btnToggle.setAttribute('aria-expanded', 'true');
+        } else {
+            tutupDropdownProfil();
+        }
+    });
+
+    menuDropdown.addEventListener('click', function (e) {
+        if (e.target.closest('a')) {
+            tutupDropdownProfil();
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (!wrapDropdown.contains(e.target)) {
+            tutupDropdownProfil();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupDropdownProfil();
+        }
+    });
+
+    window.tutupDropdownProfilTopbar = tutupDropdownProfil;
+})();
+
+/* ==========================================================================
+   NAVIGASI HALAMAN MODUL TANPA RELOAD (PJAX / AJAX PARTIAL SWAP)
+   ========================================================================== */
+(function () {
+    'use strict';
+
+    const progressBar  = document.getElementById('pjaxProgressBar');
+    const panelKonten  = document.getElementById('panelKontenUtama') || document.querySelector('.panel-konten');
+    const judulTopbar  = document.querySelector('.topbar-judul-halaman');
+    const cacheIkonSvg = {
+        'wilayah': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg>',
+        'buku': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'
+    };
+    let pengontrolFetch = null;
+
+    if (!panelKonten) return;
+
+    // Simpan cache SVG dari seluruh ikon yang sudah dirender app.js saat load pertama
+    function rekamCacheIkon(root) {
+        (root || document).querySelectorAll('[data-ikon]').forEach(function (el) {
+            const nama = el.getAttribute('data-ikon');
+            if (nama && el.innerHTML.trim() !== '' && !cacheIkonSvg[nama]) {
+                cacheIkonSvg[nama] = el.innerHTML;
+            }
+        });
+    }
+
+    // Isi ulang SVG pada elemen [data-ikon] yang kosong atau baru dimuat via AJAX
+    function hidrasiIkonBaru(root) {
+        rekamCacheIkon(document);
+        if (typeof window.renderIkon === 'function') {
+            window.renderIkon(root);
+        }
+        (root || document).querySelectorAll('[data-ikon]').forEach(function (el) {
+            const nama = el.getAttribute('data-ikon');
+            if (nama && el.innerHTML.trim() === '' && cacheIkonSvg[nama]) {
+                el.innerHTML = cacheIkonSvg[nama];
+            }
+        });
+    }
+
+    function mulaiProgres() {
+        if (!progressBar) return;
+        progressBar.style.opacity = '1';
+        progressBar.style.width = '32%';
+        clearTimeout(progressBar._timer);
+        progressBar._timer = setTimeout(function () {
+            progressBar.style.width = '78%';
+        }, 120);
+    }
+
+    function selesaiProgres() {
+        if (!progressBar) return;
+        clearTimeout(progressBar._timer);
+        progressBar.style.width = '100%';
+        setTimeout(function () {
+            progressBar.style.opacity = '0';
+            setTimeout(function () {
+                progressBar.style.width = '0%';
+            }, 200);
+        }, 150);
+    }
+
+    function tutupSidebarMobile() {
+        const sidebar = document.getElementById('panelSidebar');
+        const overlay = document.getElementById('sidebarOverlay');
+        if (sidebar) sidebar.classList.remove('terbuka', 'aktif');
+        if (overlay) overlay.classList.remove('terbuka', 'aktif');
+    }
+
+    function perbaruiMenuAktif(urlTujuan) {
+        let pathAktif = '';
+        try {
+            pathAktif = new URL(urlTujuan, window.location.origin).pathname.replace(/\/+$/, '');
+        } catch (e) {
+            return;
+        }
+
+        document.querySelectorAll('.sidebar-nav .sidebar-link, .sidebar-nav .sidebar-sublink').forEach(function (link) {
+            const href = link.getAttribute('href');
+            if (!href || href === '#' || link.hasAttribute('data-tahap-berikutnya') || link.getAttribute('target') === '_blank') {
+                return;
+            }
+
+            let pathMenu = '';
+            try {
+                pathMenu = new URL(href, window.location.origin).pathname.replace(/\/+$/, '');
+            } catch (e) {
+                return;
+            }
+
+            const cocokExact  = pathAktif === pathMenu;
+            const cocokPrefix = !pathMenu.endsWith('/admin/dashboard') && pathAktif.startsWith(pathMenu + '/');
+            const aktif       = cocokExact || cocokPrefix;
+
+            link.classList.toggle('aktif', aktif);
+
+            if (aktif && link.classList.contains('sidebar-sublink')) {
+                const grupItem = link.closest('.sidebar-grup-item');
+                if (grupItem) {
+                    const tombolInduk = grupItem.querySelector('[data-toggle-sidebar-sub]');
+                    const submenu     = grupItem.querySelector('.sidebar-submenu');
+                    if (tombolInduk) tombolInduk.setAttribute('aria-expanded', 'true');
+                    if (submenu) submenu.classList.add('terbuka');
+                }
+            }
+        });
+    }
+
+    // Jalankan ulang semua <script> di dalam konten baru termasuk listener DOMContentLoaded
+    function jalankanSkripDalamKonten(wadah) {
+        const skripList = Array.from(wadah.querySelectorAll('script'));
+        if (skripList.length === 0) return;
+
+        const antrianDomReady = [];
+        const asliAddEventListener = document.addEventListener.bind(document);
+
+        document.addEventListener = function (tipe, pendengar, opsi) {
+            if (tipe === 'DOMContentLoaded' && typeof pendengar === 'function') {
+                antrianDomReady.push(pendengar);
+                return;
+            }
+            return asliAddEventListener(tipe, pendengar, opsi);
+        };
+
+        try {
+            skripList.forEach(function (skripLama) {
+                const skripBaru = document.createElement('script');
+                Array.from(skripLama.attributes).forEach(function (attr) {
+                    skripBaru.setAttribute(attr.name, attr.value);
+                });
+                skripBaru.textContent = skripLama.textContent;
+                skripLama.parentNode.replaceChild(skripBaru, skripLama);
+            });
+        } finally {
+            document.addEventListener = asliAddEventListener;
+        }
+
+        antrianDomReady.forEach(function (fn) {
+            try {
+                fn.call(document, new Event('DOMContentLoaded'));
+            } catch (err) {
+                console.error('Gagal menginisialisasi skrip halaman:', err);
+            }
+        });
+    }
+
+    function bolehNavigasiAjax(link) {
+        if (!link || link.tagName !== 'A') return false;
+        if (link.hasAttribute('download') || link.hasAttribute('data-no-pjax') || link.hasAttribute('data-tahap-berikutnya')) return false;
+        if (link.getAttribute('target') === '_blank') return false;
+
+        const href = link.getAttribute('href');
+        if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:') || href.startsWith('tel:')) {
+            return false;
+        }
+
+        let urlObj;
+        try {
+            urlObj = new URL(href, window.location.origin);
+        } catch (e) {
+            return false;
+        }
+
+        if (urlObj.origin !== window.location.origin) return false;
+
+        // Jangan cegat unduhan file biner atau halaman cetak khusus
+        const pathLower = urlObj.pathname.toLowerCase();
+        if (
+            pathLower.includes('/ekspor-excel') ||
+            pathLower.includes('/import/template') ||
+            pathLower.endsWith('/cetak') ||
+            pathLower.endsWith('.xlsx') ||
+            pathLower.endsWith('.pdf') ||
+            pathLower.endsWith('.csv')
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
+    async function muatHalamanTanpaReload(urlTujuan, simpanHistory) {
+        if (pengontrolFetch) {
+            pengontrolFetch.abort();
+        }
+        pengontrolFetch = new AbortController();
+
+        if (typeof window.tutupDropdownProfilTopbar === 'function') {
+            window.tutupDropdownProfilTopbar();
+        }
+
+        mulaiProgres();
+        panelKonten.classList.add('sedang-memuat');
+
+        try {
+            const respon = await fetch(urlTujuan, {
+                method: 'GET',
+                credentials: 'same-origin',
+                signal: pengontrolFetch.signal,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-Pjax': 'true'
+                }
+            });
+
+            const tipeKonten = (respon.headers.get('Content-Type') || '').toLowerCase();
+            if (!tipeKonten.includes('text/html')) {
+                window.location.href = respon.url || urlTujuan;
+                return;
+            }
+
+            const htmlTeks   = await respon.text();
+            const parser     = new DOMParser();
+            const docBaru    = parser.parseFromString(htmlTeks, 'text/html');
+            const kontenBaru = docBaru.querySelector('#panelKontenUtama') || docBaru.querySelector('.panel-konten');
+
+            // Jika sesi habis (dialihkan ke halaman login), lakukan redirect penuh
+            if (!kontenBaru) {
+                window.location.href = respon.url || urlTujuan;
+                return;
+            }
+
+            const urlFinal = respon.url || urlTujuan;
+
+            if (docBaru.title) {
+                document.title = docBaru.title;
+            }
+
+            const judulBaru = docBaru.querySelector('.topbar-judul-halaman');
+            if (judulTopbar && judulBaru) {
+                judulTopbar.textContent = judulBaru.textContent;
+            }
+
+            panelKonten.innerHTML = kontenBaru.innerHTML;
+            panelKonten.classList.remove('sedang-memuat');
+
+            if (simpanHistory) {
+                window.history.pushState({ pjaxUrl: urlFinal }, document.title, urlFinal);
+            }
+
+            perbaruiMenuAktif(urlFinal);
+            tutupSidebarMobile();
+            hidrasiIkonBaru(panelKonten);
+            jalankanSkripDalamKonten(panelKonten);
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            window.location.href = urlTujuan;
+        } finally {
+            panelKonten.classList.remove('sedang-memuat');
+            selesaiProgres();
+        }
+    }
+
+    // Tangkap klik pada semua tautan menu sidebar maupun tombol/tautan di dalam panel konten
+    document.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+            return;
+        }
+
+        const link = e.target.closest('a');
+        if (!bolehNavigasiAjax(link)) return;
+
+        if (!link.closest('.sidebar-nav') && !link.closest('.panel-konten') && !link.closest('.profil-dropdown-menu')) {
+            return;
+        }
+
+        e.preventDefault();
+        muatHalamanTanpaReload(link.href, true);
+    });
+
+    // Tangkap form filter/pencarian (method="get") di dalam area konten agar tidak reload
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!form || !form.closest('.panel-konten')) return;
+        if ((form.getAttribute('method') || 'get').toLowerCase() !== 'get') return;
+        if (form.hasAttribute('data-no-pjax')) return;
+
+        e.preventDefault();
+        const actionUrl = new URL(form.getAttribute('action') || window.location.href, window.location.origin);
+        const params    = new URLSearchParams(new FormData(form));
+        actionUrl.search = params.toString();
+
+        muatHalamanTanpaReload(actionUrl.toString(), true);
+    });
+
+    // Tangani tombol Back / Forward pada browser
+    window.addEventListener('popstate', function () {
+        muatHalamanTanpaReload(window.location.href, false);
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        hidrasiIkonBaru(document);
+        window.history.replaceState({ pjaxUrl: window.location.href }, document.title, window.location.href);
+    });
 })();
 </script>
 </body>
