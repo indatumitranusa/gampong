@@ -9,6 +9,7 @@ $namaDesa = pengaturan_desa('nama_desa', '');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <?= $this->include('partials/_favicon') ?>
     <title><?= esc($judul_halaman ?? 'Portal Warga') ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
 </head>

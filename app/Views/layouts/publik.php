@@ -9,6 +9,7 @@ $sebutanKepala = pengaturan_desa('sebutan_kepala_desa', 'Kepala Desa');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <?= $this->include('partials/_favicon') ?>
     <title><?= esc($judul_halaman ?? 'Portal Resmi') ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css') ?>">
 </head>
