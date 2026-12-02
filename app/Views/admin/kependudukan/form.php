@@ -41,7 +41,6 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
     <form id="formPenduduk" action="<?= $aksiForm ?>" method="post" autocomplete="off" data-konfirmasi="Pastikan seluruh 16 digit NIK, Nomor KK, dan biodata penduduk sudah sesuai dengan dokumen resmi. Lanjutkan menyimpan?">
         <?= csrf_field() ?>
 
-        <!-- Input jebakan agar browser tidak mengisi otomatis riwayat sebelumnya -->
         <input type="text" name="fake_username_prevent_autofill" style="display:none;" tabindex="-1" autocomplete="off">
 
         <div class="grid-3">
@@ -87,8 +86,9 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
                     type="text"
                     id="nama_lengkap"
                     name="nama_lengkap"
-                    class="form-kontrol input-nama-gelar"
+                    class="form-kontrol input-bebas input-nama-gelar"
                     data-nama-gelar
+                    style="text-transform: none;"
                     autocomplete="off"
                     value="<?= esc($penduduk['nama_lengkap'] ?? '') ?>"
                     placeholder="Contoh: Dr. H. Syarifuddin, S.Sos."
@@ -97,7 +97,6 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
             </div>
         </div>
 
-        <!-- Panel Daftar Anggota KK yang Sama (Muncul Otomatis) -->
         <div id="panelAnggotaKk" style="display: none; background: var(--warna-info-lembut); border: 1px solid #bae6fd; border-radius: var(--radius-sedang); padding: 14px; margin-bottom: 18px;">
             <div style="font-weight: 700; font-size: 13px; color: var(--warna-info); margin-bottom: 6px;" id="judulPanelKk">
                 Data Kartu Keluarga Ditemukan
@@ -139,16 +138,18 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
                     type="text"
                     id="tempat_lahir"
                     name="tempat_lahir"
-                    class="form-kontrol input-judul"
+                    class="form-kontrol input-bebas"
                     data-judul
+                    style="text-transform: none;"
                     autocomplete="off"
                     value="<?= esc($penduduk['tempat_lahir'] ?? '') ?>"
+                    placeholder="Contoh: Aceh Timur"
                     required
                 >
             </div>
 
             <div class="form-grup">
-                <label class="form-label" for="tanggal_lahir">Tanggal Lahir (dd/mm/yyyy) *</label>
+                <label class="form-label" for="tanggal_lahir">Tanggal Lahir *</label>
                 <input
                     type="text"
                     id="tanggal_lahir"
@@ -206,8 +207,8 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
             <div class="form-grup">
                 <label class="form-label" for="jenis_pekerjaan">Jenis Pekerjaan *</label>
                 <?php
-                $pekerjaan     = (string) ($penduduk['jenis_pekerjaan'] ?? '');
-                $daftarKerja   = $referensi['pekerjaan'];
+                $pekerjaan      = (string) ($penduduk['jenis_pekerjaan'] ?? '');
+                $daftarKerja    = $referensi['pekerjaan'];
                 $adaDiReferensi = false;
                 foreach ($daftarKerja as $pk) {
                     if ($cocokOpsi($pekerjaan, $pk)) {
@@ -245,7 +246,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
             </div>
 
             <div class="form-grup">
-                <label class="form-label" for="tanggal_perkawinan">Tanggal Perkawinan (dd/mm/yyyy)</label>
+                <label class="form-label" for="tanggal_perkawinan">Tanggal Perkawinan</label>
                 <input
                     type="text"
                     id="tanggal_perkawinan"
@@ -308,7 +309,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
 
             <div class="form-grup">
                 <label class="form-label" for="nama_ayah">Nama Lengkap Ayah *</label>
-                <input type="text" id="nama_ayah" name="nama_ayah" class="form-kontrol input-nama-gelar" data-nama-gelar autocomplete="off" value="<?= esc($penduduk['nama_ayah'] ?? '') ?>" required>
+                <input type="text" id="nama_ayah" name="nama_ayah" class="form-kontrol input-bebas input-nama-gelar" data-nama-gelar style="text-transform: none;" autocomplete="off" value="<?= esc($penduduk['nama_ayah'] ?? '') ?>" required>
             </div>
 
             <div class="form-grup">
@@ -318,7 +319,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
 
             <div class="form-grup">
                 <label class="form-label" for="nama_ibu">Nama Lengkap Ibu *</label>
-                <input type="text" id="nama_ibu" name="nama_ibu" class="form-kontrol input-nama-gelar" data-nama-gelar autocomplete="off" value="<?= esc($penduduk['nama_ibu'] ?? '') ?>" required>
+                <input type="text" id="nama_ibu" name="nama_ibu" class="form-kontrol input-bebas input-nama-gelar" data-nama-gelar style="text-transform: none;" autocomplete="off" value="<?= esc($penduduk['nama_ibu'] ?? '') ?>" required>
             </div>
         </div>
 
@@ -341,7 +342,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
 
             <div class="form-grup">
                 <label class="form-label" for="alamat_sekarang">Alamat Domisili</label>
-                <input type="text" id="alamat_sekarang" name="alamat_sekarang" class="form-kontrol input-kapital" data-kapital autocomplete="off" value="<?= esc($penduduk['alamat_sekarang'] ?? '') ?>">
+                <input type="text" id="alamat_sekarang" name="alamat_sekarang" class="form-kontrol input-bebas" data-judul style="text-transform: none;" autocomplete="off" value="<?= esc($penduduk['alamat_sekarang'] ?? '') ?>" placeholder="Contoh: Dusun Meunasah Baro">
             </div>
 
             <?php if ($mode === 'ubah') : ?>
@@ -371,6 +372,7 @@ $cocokOpsi = static function (string $nilaiDb, string $opsi): bool {
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const formPenduduk  = document.getElementById('formPenduduk');
     const inputNik      = document.getElementById('nik');
     const infoCekNik    = document.getElementById('infoCekNik');
     const inputKk       = document.getElementById('nomor_kk');
@@ -393,9 +395,143 @@ document.addEventListener('DOMContentLoaded', function () {
     const dusunTerkunci = <?= $terkunciDusun ? 'true' : 'false' ?>;
 
     let dataKkTerakhir  = null;
-    let nikGanda        = false;
 
-    // 1. Format Otomatis Tanggal dd/mm/yyyy
+    const KAMUS_GELAR = {
+        'dr': 'Dr.', 'drs': 'Drs.', 'dra': 'Dra.', 'ir': 'Ir.', 'prof': 'Prof.',
+        'h': 'H.', 'hj': 'Hj.', 'tgk': 'Tgk.', 't': 'T.', 'cut': 'Cut', 'pocut': 'Pocut',
+        'ust': 'Ust.', 'kh': 'K.H.', 'ns': 'Ns.', 'apt': 'Apt.',
+        'sh': 'S.H.', 'se': 'S.E.', 'st': 'S.T.', 'si': 'S.I.', 'ss': 'S.S.',
+        'spd': 'S.Pd.', 'spdi': 'S.Pd.I.', 'skom': 'S.Kom.', 'ssos': 'S.Sos.',
+        'skep': 'S.Kep.', 'skm': 'S.K.M.', 'sag': 'S.Ag.', 'sip': 'S.I.P.',
+        'sikom': 'S.I.Kom.', 'sp': 'S.P.', 'spi': 'S.Pi.', 'spt': 'S.Pt.',
+        'sfarm': 'S.Farm.', 'spsi': 'S.Psi.', 'sgz': 'S.Gz.', 'sei': 'S.E.I.',
+        'ssy': 'S.Sy.', 'shi': 'S.H.I.', 'sak': 'S.Ak.', 'sm': 'S.M.',
+        'sstat': 'S.Stat.', 'smat': 'S.Mat.', 'ssi': 'S.Si.', 'sked': 'S.Ked.', 'skeb': 'S.Keb.',
+        'mh': 'M.H.', 'mm': 'M.M.', 'mt': 'M.T.', 'msi': 'M.Si.', 'mpd': 'M.Pd.', 'mpdi': 'M.Pd.I.',
+        'mkom': 'M.Kom.', 'mkes': 'M.Kes.', 'mag': 'M.Ag.', 'map': 'M.A.P.', 'mak': 'M.Ak.',
+        'me': 'M.E.', 'mei': 'M.E.I.', 'msy': 'M.Sy.', 'mhi': 'M.H.I.', 'msos': 'M.Sos.',
+        'mikom': 'M.I.Kom.', 'mkn': 'M.Kn.', 'mpsi': 'M.Psi.', 'mfarm': 'M.Farm.',
+        'mhum': 'M.Hum.', 'mhan': 'M.Han.', 'phd': 'Ph.D.', 'msc': 'M.Sc.', 'mba': 'M.B.A.',
+        'amd': 'A.Md.', 'amdkeb': 'A.Md.Keb.', 'amdkep': 'A.Md.Kep.', 'amdpd': 'A.Md.Pd.',
+        'amdkom': 'A.Md.Kom.', 'amdak': 'A.Md.Ak.', 'amdfarm': 'A.Md.Farm.', 'amdgz': 'A.Md.Gz.',
+        'ama': 'A.Ma.', 'amapd': 'A.Ma.Pd.', 'ners': 'Ners'
+    };
+
+    function formatTitleCase(teks) {
+        return teks.toLowerCase().replace(/(^|[\s\-\/(\.])([a-z\u00C0-\u017F])/g, function (_, pemisah, huruf) {
+            return pemisah + huruf.toUpperCase();
+        });
+    }
+
+    function formatSatuKataGelar(kata, konversiSingkatan) {
+        if (!kata) return '';
+        const kunci = kata.replace(/\./g, '').toLowerCase();
+        if (konversiSingkatan && KAMUS_GELAR[kunci]) {
+            return KAMUS_GELAR[kunci];
+        }
+        return formatTitleCase(kata);
+    }
+
+    function formatNamaGelarLangsung(teks, paksaSemua) {
+        const bagianList = teks.split(/(\s+|,)/);
+        return bagianList.map(function (bagian, idx) {
+            if (!bagian || /^(\s+|,)+$/.test(bagian)) return bagian;
+            const kataSudahSelesai = paksaSemua || idx < bagianList.length - 1;
+            return formatSatuKataGelar(bagian, kataSudahSelesai);
+        }).join('');
+    }
+
+    function rapikanSemuaInput() {
+        document.querySelectorAll('[data-nama-gelar]').forEach(function (el) {
+            const nilai = el.value.trim();
+            if (nilai !== '') {
+                el.value = formatNamaGelarLangsung(nilai, true);
+            }
+        });
+        document.querySelectorAll('[data-judul]').forEach(function (el) {
+            const nilai = el.value.trim();
+            if (nilai !== '') {
+                el.value = formatTitleCase(nilai);
+            }
+        });
+    }
+
+    function tanganiNamaGelarLive(el, e) {
+        if (e) {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+        }
+        const sedangMenghapus = e && e.inputType && e.inputType.startsWith('delete');
+        const posKursor = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+        const sebelum   = el.value.slice(0, posKursor);
+        const sesudah   = el.value.slice(posKursor);
+
+        const sebelumBaru = sedangMenghapus
+            ? formatTitleCase(sebelum)
+            : formatNamaGelarLangsung(sebelum, false);
+        const sesudahBaru = formatTitleCase(sesudah);
+        const hasil       = sebelumBaru + sesudahBaru;
+
+        el.style.setProperty('text-transform', 'none', 'important');
+        if (el.value !== hasil) {
+            el.value = hasil;
+            if (typeof el.selectionStart === 'number') {
+                el.setSelectionRange(sebelumBaru.length, sebelumBaru.length);
+            }
+        }
+    }
+
+    function tanganiJudulLive(el, e) {
+        if (e) {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+        }
+        const awal  = el.selectionStart;
+        const akhir = el.selectionEnd;
+        const hasil = formatTitleCase(el.value);
+
+        el.style.setProperty('text-transform', 'none', 'important');
+        if (el.value !== hasil) {
+            el.value = hasil;
+            if (typeof awal === 'number' && typeof akhir === 'number') {
+                el.setSelectionRange(awal, akhir);
+            }
+        }
+    }
+
+    document.querySelectorAll('[data-nama-gelar]').forEach(function (el) {
+        el.style.setProperty('text-transform', 'none', 'important');
+
+        el.addEventListener('input', function (e) { tanganiNamaGelarLive(el, e); });
+        el.addEventListener('keyup', function (e) { tanganiNamaGelarLive(el, e); });
+        el.addEventListener('compositionend', function (e) { tanganiNamaGelarLive(el, e); });
+
+        el.addEventListener('blur', function (e) {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            const bersih = el.value.trim();
+            el.value = bersih ? formatNamaGelarLangsung(bersih, true) : '';
+        });
+    });
+
+    document.querySelectorAll('[data-judul]').forEach(function (el) {
+        el.style.setProperty('text-transform', 'none', 'important');
+
+        el.addEventListener('input', function (e) { tanganiJudulLive(el, e); });
+        el.addEventListener('keyup', function (e) { tanganiJudulLive(el, e); });
+        el.addEventListener('compositionend', function (e) { tanganiJudulLive(el, e); });
+
+        el.addEventListener('blur', function (e) {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            el.value = formatTitleCase(el.value.trim());
+        });
+    });
+
+    btnSimpan.addEventListener('click', rapikanSemuaInput);
+    formPenduduk.addEventListener('submit', rapikanSemuaInput, true);
+
+    // Format otomatis tanggal dd/mm/yyyy
     document.querySelectorAll('[data-tanggal]').forEach(function (el) {
         el.addEventListener('input', function () {
             let angka = el.value.replace(/\D/g, '').slice(0, 8);
@@ -407,60 +543,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 el.value = angka;
             }
         });
-    function formatTitleCase(teks) {
-    return teks.toLowerCase().replace(/(^|[\s\-\/(\.])([a-z\u00C0-\u017F])/g, function (_, pemisah, huruf) {
-        return pemisah + huruf.toUpperCase();
-    });
-}
-
-function formatNamaGelar(teks) {
-    const kamusGelar = {
-        'dr': 'Dr.', 'drs': 'Drs.', 'dra': 'Dra.', 'ir': 'Ir.', 'prof': 'Prof.',
-        'h': 'H.', 'hj': 'Hj.', 'tgk': 'Tgk.', 't': 'T.', 'cut': 'Cut', 'pocut': 'Pocut',
-        'sh': 'S.H.', 'se': 'S.E.', 'st': 'S.T.', 'si': 'S.I.', 'ss': 'S.S.',
-        'spd': 'S.Pd.', 'spdi': 'S.Pd.I.', 'skom': 'S.Kom.', 'ssos': 'S.Sos.',
-        'skep': 'S.Kep.', 'skm': 'S.K.M.', 'sag': 'S.Ag.', 'sip': 'S.I.P.',
-        'sp': 'S.P.', 'spi': 'S.Pi.', 'spt': 'S.Pt.', 'sfarm': 'S.Farm.', 'spsi': 'S.Psi.',
-        'mh': 'M.H.', 'mm': 'M.M.', 'mt': 'M.T.', 'msi': 'M.Si.', 'mpd': 'M.Pd.',
-        'mkom': 'M.Kom.', 'mkes': 'M.Kes.', 'mag': 'M.Ag.', 'map': 'M.A.P.', 'mak': 'M.Ak.',
-        'amd': 'A.Md.', 'amdkeb': 'A.Md.Keb.', 'amdkep': 'A.Md.Kep.', 'amdpd': 'A.Md.Pd.',
-        'phd': 'Ph.D.', 'msc': 'M.Sc.', 'ma': 'M.A.', 'mba': 'M.B.A.', 'ners': 'Ners'
-    };
-
-    return teks.split(/(\s+|,)/).map(function (bagian) {
-        if (/^(\s+|,)*$/.test(bagian)) return bagian;
-        const kunci = bagian.replace(/\./g, '').toLowerCase();
-        if (kamusGelar[kunci]) {
-            return kamusGelar[kunci];
-        }
-        if (bagian.includes('.')) {
-            return bagian.split('.').map(function (seg) {
-                if (!seg) return '';
-                return seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase();
-            }).join('.');
-        }
-        return formatTitleCase(bagian);
-    }).join('');
-}
-
-document.querySelectorAll('[data-nama-gelar]').forEach(function (el) {
-    el.addEventListener('blur', function () {
-        el.value = formatNamaGelar(el.value.trim());
-    });
-});
-
-document.querySelectorAll('[data-judul]').forEach(function (el) {
-    el.addEventListener('blur', function () {
-        el.value = formatTitleCase(el.value.trim());
-    });
-});
     });
 
-    // 2. Validasi Anti Ganda NIK Real-Time
+    // Validasi anti ganda NIK secara langsung
     async function periksaNik() {
         const nik = inputNik.value.replace(/\D/g, '');
         if (nik.length < 16) {
-            nikGanda = false;
             btnSimpan.disabled = false;
             infoCekNik.style.display = nik.length > 0 ? 'block' : 'none';
             infoCekNik.style.color = 'var(--warna-redup)';
@@ -477,12 +565,10 @@ document.querySelectorAll('[data-judul]').forEach(function (el) {
             const res  = await resp.json();
 
             if (!res.tersedia && res.nama_lengkap) {
-                nikGanda = true;
                 btnSimpan.disabled = true;
                 infoCekNik.style.color = 'var(--warna-bahaya)';
                 infoCekNik.innerHTML = '<strong>NIK Sudah Terdaftar!</strong> Pemilik: <strong>' + res.nama_lengkap + '</strong> (KK: ' + res.nomor_kk + ' &bull; ' + res.nama_dusun + ')';
             } else {
-                nikGanda = false;
                 btnSimpan.disabled = false;
                 infoCekNik.style.color = 'var(--warna-utama)';
                 infoCekNik.textContent = 'NIK belum terdaftar dan siap digunakan.';
@@ -494,25 +580,25 @@ document.querySelectorAll('[data-judul]').forEach(function (el) {
 
     inputNik.addEventListener('input', periksaNik);
 
-    // 3. Pengisian Otomatis Ayah & Ibu jika Hubungan = Anak
+    // Pengisian otomatis Ayah & Ibu jika status hubungan = Anak
     function terapkanOrangTuaJikaAnak() {
         if (!dataKkTerakhir || !dataKkTerakhir.ditemukan) return;
-        const statusDipilih = (selectHub.value || '').trim().formatNamaGelar();
+        const statusDipilih = (selectHub.value || '').trim().toUpperCase();
         if (statusDipilih !== 'ANAK') return;
 
         if (dataKkTerakhir.ayah) {
-        if (dataKkTerakhir.ayah.nik) inputNikAyah.value = dataKkTerakhir.ayah.nik;
-        if (dataKkTerakhir.ayah.nama) inputNamaAyah.value = formatNamaGelar(dataKkTerakhir.ayah.nama);
+            if (dataKkTerakhir.ayah.nik) inputNikAyah.value = dataKkTerakhir.ayah.nik;
+            if (dataKkTerakhir.ayah.nama) inputNamaAyah.value = formatNamaGelarLangsung(dataKkTerakhir.ayah.nama, true);
         }
         if (dataKkTerakhir.ibu) {
-        if (dataKkTerakhir.ibu.nik) inputNikIbu.value = dataKkTerakhir.ibu.nik;
-        if (dataKkTerakhir.ibu.nama) inputNamaIbu.value = formatNamaGelar(dataKkTerakhir.ibu.nama);
+            if (dataKkTerakhir.ibu.nik) inputNikIbu.value = dataKkTerakhir.ibu.nik;
+            if (dataKkTerakhir.ibu.nama) inputNamaIbu.value = formatNamaGelarLangsung(dataKkTerakhir.ibu.nama, true);
         }
     }
 
     selectHub.addEventListener('change', terapkanOrangTuaJikaAnak);
 
-    // 4. Pencarian Kartu Keluarga & Daftar Anggota Real-Time
+    // Pencarian Kartu Keluarga & Daftar Anggota secara langsung
     async function periksaKk() {
         const noKk = inputKk.value.replace(/\D/g, '');
         if (noKk.length < 16) {
@@ -543,7 +629,7 @@ document.querySelectorAll('[data-judul]').forEach(function (el) {
                         selectDusun.value = res.kk.id_dusun;
                     }
                     if (res.kk.alamat && !inputAlamat.value) {
-                        inputAlamat.value = res.kk.alamat.toUpperCase();
+                        inputAlamat.value = formatTitleCase(res.kk.alamat);
                     }
                 } else {
                     ringkasanKk.textContent = 'Anggota keluarga pada Nomor KK ini:';

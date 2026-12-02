@@ -42,6 +42,82 @@
         'peringatan': '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
     };
 
+    const KAMUS_GELAR = {
+        'dr': 'Dr.', 'drs': 'Drs.', 'dra': 'Dra.', 'ir': 'Ir.', 'prof': 'Prof.',
+        'h': 'H.', 'hj': 'Hj.', 'tgk': 'Tgk.', 't': 'T.', 'cut': 'Cut', 'pocut': 'Pocut',
+        'ust': 'Ust.', 'kh': 'K.H.', 'ns': 'Ns.', 'apt': 'Apt.',
+        'sh': 'S.H.', 'se': 'S.E.', 'st': 'S.T.', 'si': 'S.I.', 'ss': 'S.S.',
+        'spd': 'S.Pd.', 'spdi': 'S.Pd.I.', 'skom': 'S.Kom.', 'ssos': 'S.Sos.',
+        'skep': 'S.Kep.', 'skm': 'S.K.M.', 'sag': 'S.Ag.', 'sip': 'S.I.P.',
+        'sikom': 'S.I.Kom.', 'sp': 'S.P.', 'spi': 'S.Pi.', 'spt': 'S.Pt.',
+        'sfarm': 'S.Farm.', 'spsi': 'S.Psi.', 'sgz': 'S.Gz.', 'sei': 'S.E.I.',
+        'ssy': 'S.Sy.', 'shi': 'S.H.I.', 'sak': 'S.Ak.', 'sm': 'S.M.',
+        'sstat': 'S.Stat.', 'smat': 'S.Mat.', 'ssi': 'S.Si.', 'sked': 'S.Ked.', 'skeb': 'S.Keb.',
+        'mh': 'M.H.', 'mm': 'M.M.', 'mt': 'M.T.', 'msi': 'M.Si.', 'mpd': 'M.Pd.', 'mpdi': 'M.Pd.I.',
+        'mkom': 'M.Kom.', 'mkes': 'M.Kes.', 'mag': 'M.Ag.', 'map': 'M.A.P.', 'mak': 'M.Ak.',
+        'me': 'M.E.', 'mei': 'M.E.I.', 'msy': 'M.Sy.', 'mhi': 'M.H.I.', 'msos': 'M.Sos.',
+        'mikom': 'M.I.Kom.', 'mkn': 'M.Kn.', 'mpsi': 'M.Psi.', 'mfarm': 'M.Farm.',
+        'mhum': 'M.Hum.', 'mhan': 'M.Han.', 'phd': 'Ph.D.', 'msc': 'M.Sc.', 'mba': 'M.B.A.',
+        'amd': 'A.Md.', 'amdkeb': 'A.Md.Keb.', 'amdkep': 'A.Md.Kep.', 'amdpd': 'A.Md.Pd.',
+        'amdkom': 'A.Md.Kom.', 'amdak': 'A.Md.Ak.', 'amdfarm': 'A.Md.Farm.', 'amdgz': 'A.Md.Gz.',
+        'ama': 'A.Ma.', 'amapd': 'A.Ma.Pd.', 'ners': 'Ners'
+    };
+
+    function formatTitleCase(teks) {
+        return teks.toLowerCase().replace(/(^|[\s\-\/(\.])([a-z\u00C0-\u017F])/g, function (_, pemisah, huruf) {
+            return pemisah + huruf.toUpperCase();
+        });
+    }
+
+    function formatNamaGelar(teks, paksaSemua) {
+        const bagianList = teks.split(/(\s+|,)/);
+        return bagianList.map(function (bagian, idx) {
+            if (!bagian || /^(\s+|,)+$/.test(bagian)) return bagian;
+            const kataSudahSelesai = paksaSemua || idx < bagianList.length - 1;
+            const kunci = bagian.replace(/\./g, '').toLowerCase();
+            if (kataSudahSelesai && KAMUS_GELAR[kunci]) {
+                return KAMUS_GELAR[kunci];
+            }
+            return formatTitleCase(bagian);
+        }).join('');
+    }
+
+    function adalahKolomNamaGelar(el) {
+        if (el.hasAttribute('data-nama-gelar') || el.classList.contains('input-nama-gelar')) return true;
+        const identitas = ((el.name || '') + ' ' + (el.id || '')).toLowerCase();
+        return identitas.includes('nama');
+    }
+
+    function dikecualikanFormat(el, sedangDiHalamanLogin) {
+        if (!el || sedangDiHalamanLogin) return true;
+        if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return true;
+
+        const tipeSkip = ['password', 'email', 'number', 'url', 'date', 'hidden', 'file', 'tel'];
+        if (tipeSkip.includes(el.type)) return true;
+
+        const formInduk = el.closest('form');
+        if (formInduk && (formInduk.getAttribute('method') || '').toLowerCase() === 'get') {
+            return true;
+        }
+
+        return Boolean(
+            el.closest('.input-sandi-grup') ||
+            el.hasAttribute('data-no-format') ||
+            el.hasAttribute('data-tanggal') ||
+            el.hasAttribute('data-nik') ||
+            el.hasAttribute('data-kk') ||
+            el.hasAttribute('data-kapital') ||
+            el.classList.contains('input-kapital')
+        );
+    }
+
+    window.FormatTeksDesa = {
+        titleCase: formatTitleCase,
+        namaGelar: function (teks) {
+            return formatNamaGelar(teks, true);
+        }
+    };
+
     function renderIkonDalam(root) {
         const elemenIkon = (root || document).querySelectorAll('[data-ikon]');
         elemenIkon.forEach(function (el) {
@@ -58,7 +134,6 @@
     document.addEventListener('DOMContentLoaded', function () {
         renderIkonDalam(document);
 
-        // Matikan kapitalisasi otomatis keyboard HP pada halaman login & kolom bebas
         const sedangDiHalamanLogin =
             window.location.pathname.toLowerCase().includes('/login') ||
             document.querySelector('.auth-pembungkus') !== null;
@@ -71,44 +146,18 @@
             });
         }
 
-        // 1. Penyaringan 16 Digit NIK/KK & Pemformatan Huruf Khusus Data Kependudukan (Opt-In)
-        document.addEventListener('input', function (e) {
-            const target = e.target;
+        function terapkanFormatLive(target, e) {
             if (!target) return;
 
-            // Penyaringan angka 16 digit untuk NIK dan Nomor KK
             if (target.hasAttribute('data-nik') || target.hasAttribute('data-kk')) {
                 target.value = target.value.replace(/\D/g, '').slice(0, 16);
                 return;
             }
 
-            // Jangan pernah ubah huruf di halaman login, kolom sandi (termasuk saat tombol lihat sandi aktif),
-            // kolom email/url/angka, maupun kolom bebas & nama penduduk yang memakai gelar
-            if (sedangDiHalamanLogin) return;
-
-            const tipeDikecualikan = ['password', 'email', 'number', 'url', 'date', 'hidden', 'file'];
-            if (
-                tipeDikecualikan.includes(target.type) ||
-                target.closest('.input-sandi-grup') ||
-                target.hasAttribute('data-no-format') ||
-                target.hasAttribute('data-bebas') ||
-                target.hasAttribute('data-nama-gelar') ||
-                target.classList.contains('input-bebas') ||
-                target.classList.contains('input-nama-gelar')
-            ) {
-                return;
-            }
-
-            const isInputTeks = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA';
-            if (!isInputTeks) return;
-
-            // Mode A: HURUF KAPITAL PENUH (untuk kolom standar Dukcapil seperti tempat lahir, alamat, pekerjaan, nama orang tua)
             if (target.hasAttribute('data-kapital') || target.classList.contains('input-kapital')) {
                 const posisiKursor = target.selectionStart;
-                const teksAsli = target.value;
-                const teksKapital = teksAsli.toUpperCase();
-
-                if (teksAsli !== teksKapital) {
+                const teksKapital = target.value.toUpperCase();
+                if (target.value !== teksKapital) {
                     target.value = teksKapital;
                     if (typeof posisiKursor === 'number') {
                         target.setSelectionRange(posisiKursor, posisiKursor);
@@ -117,26 +166,57 @@
                 return;
             }
 
-            // Mode B: Huruf Besar Awal Kata (hanya jika diberi atribut data-kapital-kata atau kelas .input-kapital-kata)
-            if (target.hasAttribute('data-kapital-kata') || target.classList.contains('input-kapital-kata')) {
-                const posisiKursor = target.selectionStart;
-                const teksAsli = target.value;
-                const teksTerformat = teksAsli
-                    .toLowerCase()
-                    .replace(/(^|\s)\S/g, function (huruf) {
-                        return huruf.toUpperCase();
-                    });
+            if (dikecualikanFormat(target, sedangDiHalamanLogin)) return;
 
-                if (teksAsli !== teksTerformat) {
-                    target.value = teksTerformat;
-                    if (typeof posisiKursor === 'number') {
-                        target.setSelectionRange(posisiKursor, posisiKursor);
-                    }
+            const sedangMenghapus = e && e.inputType && e.inputType.startsWith('delete');
+            const posKursor = typeof target.selectionStart === 'number' ? target.selectionStart : target.value.length;
+            const sebelum   = target.value.slice(0, posKursor);
+            const sesudah   = target.value.slice(posKursor);
+
+            const sebelumBaru = adalahKolomNamaGelar(target)
+                ? (sedangMenghapus ? formatTitleCase(sebelum) : formatNamaGelar(sebelum, false))
+                : formatTitleCase(sebelum);
+            const sesudahBaru = formatTitleCase(sesudah);
+            const hasil       = sebelumBaru + sesudahBaru;
+
+            target.style.textTransform = 'none';
+            if (target.value !== hasil) {
+                target.value = hasil;
+                if (typeof target.selectionStart === 'number') {
+                    target.setSelectionRange(sebelumBaru.length, sebelumBaru.length);
                 }
+            }
+        }
+
+        document.addEventListener('input', function (e) {
+            terapkanFormatLive(e.target, e);
+        });
+
+        document.addEventListener('focusout', function (e) {
+            const target = e.target;
+            if (dikecualikanFormat(target, sedangDiHalamanLogin)) return;
+            const bersih = target.value.trim();
+            if (bersih !== '') {
+                target.value = adalahKolomNamaGelar(target)
+                    ? formatNamaGelar(bersih, true)
+                    : formatTitleCase(bersih);
             }
         });
 
-        // 2. Navigasi Panel Samping Admin & Warga serta Submenu Sidebar
+        function rapikanFormSebelumKirim(form) {
+            if (!form) return;
+            form.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(function (el) {
+                if (dikecualikanFormat(el, sedangDiHalamanLogin)) return;
+                const nilai = el.value.trim();
+                if (nilai !== '') {
+                    el.value = adalahKolomNamaGelar(el)
+                        ? formatNamaGelar(nilai, true)
+                        : formatTitleCase(nilai);
+                }
+            });
+        }
+
+        // Navigasi Panel Samping Admin & Warga serta Submenu Sidebar
         const btnSidebar = document.getElementById('btnToggleSidebar');
         const btnTutupSidebar = document.getElementById('btnTutupSidebar');
         const sidebar = document.getElementById('panelSidebar');
@@ -170,7 +250,7 @@
             });
         });
 
-        // 3. Navigasi Atas, Submenu Kategori & Menu Bawah Seluler Portal Publik
+        // Navigasi Atas, Submenu Kategori & Menu Bawah Seluler Portal Publik
         const btnMenuPublik = document.getElementById('btnToggleMenuPublik');
         const btnMenuBawahMobile = document.getElementById('btnMenuBawahMobile');
         const menuPublik = document.getElementById('menuPublik');
@@ -260,7 +340,7 @@
             }
         });
 
-        // 4. Tombol Tampilkan / Sembunyikan Kata Sandi & Penutup Peringatan
+        // Tombol Tampilkan / Sembunyikan Kata Sandi & Penutup Peringatan
         document.addEventListener('click', function (e) {
             const btnSandi = e.target.closest('[data-toggle-sandi]');
             if (btnSandi) {
@@ -284,7 +364,7 @@
             }
         });
 
-        // 5. Kotak Dialog Konfirmasi Anti Salah Klik Global
+        // Kotak Dialog Konfirmasi Anti Salah Klik Global
         const dialogHtml = `
             <div id="dialogKonfirmasiGlobal" class="dialog-latar" role="dialog" aria-modal="true">
                 <div class="dialog-kotak">
@@ -351,10 +431,12 @@
             }
         });
 
-        // 6. Perlindungan Anti Salah Klik & Anti Kirim Ganda pada Formulir
+        // Perlindungan Anti Salah Klik & Anti Kirim Ganda pada Formulir
         document.addEventListener('submit', function (e) {
             const form = e.target;
             if (!form) return;
+
+            rapikanFormSebelumKirim(form);
 
             if (form.hasAttribute('data-konfirmasi') && !form.dataset.terkonfirmasi) {
                 e.preventDefault();
@@ -385,7 +467,7 @@
             });
         });
 
-        // 7. Penanganan Tautan Konfirmasi & Pemberitahuan Modul Tahap Berikutnya
+        // Penanganan Tautan Konfirmasi & Pemberitahuan Modul Tahap Berikutnya
         document.addEventListener('click', function (e) {
             const tautanInfo = e.target.closest('[data-tahap-berikutnya]');
             if (tautanInfo) {

@@ -1,19 +1,21 @@
 <?php
-$admin       = perangkat_login();$segmenAktif = uri_string();
-$sebutanDesa = pengaturan_desa('sebutan_desa', 'Desa');$namaDesa    = pengaturan_desa('nama_desa', '');
+$admin        = perangkat_login();
+$segmenAktif  = uri_string();
+$sebutanDesa  = pengaturan_desa('sebutan_desa', 'Desa');
+$namaDesa     = pengaturan_desa('nama_desa', '');
 $isSuperAdmin = (int) ($admin['super_admin'] ?? 0) === 1;
 
 $versiCss = is_file(FCPATH . 'assets/css/app.css') ? filemtime(FCPATH . 'assets/css/app.css') : '1';
 $versiJs  = is_file(FCPATH . 'assets/js/app.js') ? filemtime(FCPATH . 'assets/js/app.js') : '1';
 
-$tampilGrupPemerintahan =$isSuperAdmin
+$tampilGrupPemerintahan = $isSuperAdmin
     || punya_akses_modul('pengaturan_desa')
     || punya_akses_modul('perangkat_desa')
     || punya_akses_modul('pengaturan_notifikasi')
     || punya_akses_modul('akun_perangkat')
     || punya_akses_modul('akun_warga');
 
-$tampilGrupSistem =$isSuperAdmin
+$tampilGrupSistem = $isSuperAdmin
     || punya_akses_modul('pengaturan_sistem')
     || punya_akses_modul('pengaturan_publik')
     || punya_akses_modul('log_sistem')
@@ -24,8 +26,18 @@ $tampilGrupSistem =$isSuperAdmin
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title><?= esc($judul_halaman ?? 'Administrasi') ?> - <?= esc($sebutanDesa . ' ' .$namaDesa) ?></title>
+    <title><?= esc($judul_halaman ?? 'Administrasi') ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css?v=' . $versiCss) ?>">
+    <style>
+        input.form-kontrol:not(.input-kapital):not([data-kapital]),
+        textarea.form-kontrol:not(.input-kapital):not([data-kapital]) {
+            text-transform: none !important;
+        }
+        .input-kapital,
+        [data-kapital] {
+            text-transform: uppercase !important;
+        }
+    </style>
 </head>
 <body>
 <div class="panel-pembungkus">
@@ -36,7 +48,7 @@ $tampilGrupSistem =$isSuperAdmin
             <div class="sidebar-brand-kiri">
                 <div class="sidebar-brand-ikon"><?= esc(strtoupper(substr($namaDesa ?: 'DS', 0, 2))) ?></div>
                 <div class="sidebar-brand-teks">
-                    <div class="sidebar-brand-judul"><?= esc($sebutanDesa . ' ' .$namaDesa) ?></div>
+                    <div class="sidebar-brand-judul"><?= esc($sebutanDesa . ' ' . $namaDesa) ?></div>
                     <div class="sidebar-brand-sub">Panel Pemerintahan</div>
                 </div>
             </div>
@@ -303,11 +315,231 @@ $tampilGrupSistem =$isSuperAdmin
         </main>
 
         <footer class="panel-footer">
-            <span>Sistem Informasi Pemerintahan <?= esc($sebutanDesa . ' ' .$namaDesa) ?></span>
+            <span>Sistem Informasi Pemerintahan <?= esc($sebutanDesa . ' ' . $namaDesa) ?></span>
             <span>Kode Wilayah: <?= esc(pengaturan_desa('kode_wilayah_kemendagri', '-')) ?></span>
         </footer>
     </div>
 </div>
 <script src="<?= base_url('assets/js/app.js?v=' . $versiJs) ?>"></script>
+<script>
+(function () {
+    'use strict';
+
+    const KAMUS_GELAR = {
+        'dr': 'Dr.', 'drs': 'Drs.', 'dra': 'Dra.', 'ir': 'Ir.', 'prof': 'Prof.',
+        'h': 'H.', 'hj': 'Hj.', 'tgk': 'Tgk.', 't': 'T.', 'cut': 'Cut', 'pocut': 'Pocut',
+        'ust': 'Ust.', 'kh': 'K.H.', 'ns': 'Ns.', 'apt': 'Apt.',
+        'sh': 'S.H.', 'se': 'S.E.', 'st': 'S.T.', 'si': 'S.I.', 'ss': 'S.S.',
+        'spd': 'S.Pd.', 'spdi': 'S.Pd.I.', 'skom': 'S.Kom.', 'ssos': 'S.Sos.',
+        'skep': 'S.Kep.', 'skm': 'S.K.M.', 'sag': 'S.Ag.', 'sip': 'S.I.P.',
+        'sikom': 'S.I.Kom.', 'sp': 'S.P.', 'spi': 'S.Pi.', 'spt': 'S.Pt.',
+        'sfarm': 'S.Farm.', 'spsi': 'S.Psi.', 'sgz': 'S.Gz.', 'sei': 'S.E.I.',
+        'ssy': 'S.Sy.', 'shi': 'S.H.I.', 'sak': 'S.Ak.', 'sm': 'S.M.',
+        'sstat': 'S.Stat.', 'smat': 'S.Mat.', 'ssi': 'S.Si.', 'sked': 'S.Ked.', 'skeb': 'S.Keb.',
+        'mh': 'M.H.', 'mm': 'M.M.', 'mt': 'M.T.', 'msi': 'M.Si.', 'mpd': 'M.Pd.', 'mpdi': 'M.Pd.I.',
+        'mkom': 'M.Kom.', 'mkes': 'M.Kes.', 'mag': 'M.Ag.', 'map': 'M.A.P.', 'mak': 'M.Ak.',
+        'me': 'M.E.', 'mei': 'M.E.I.', 'msy': 'M.Sy.', 'mhi': 'M.H.I.', 'msos': 'M.Sos.',
+        'mikom': 'M.I.Kom.', 'mkn': 'M.Kn.', 'mpsi': 'M.Psi.', 'mfarm': 'M.Farm.',
+        'mhum': 'M.Hum.', 'mhan': 'M.Han.', 'phd': 'Ph.D.', 'msc': 'M.Sc.', 'mba': 'M.B.A.',
+        'amd': 'A.Md.', 'amdkeb': 'A.Md.Keb.', 'amdkep': 'A.Md.Kep.', 'amdpd': 'A.Md.Pd.',
+        'amdkom': 'A.Md.Kom.', 'amdak': 'A.Md.Ak.', 'amdfarm': 'A.Md.Farm.', 'amdgz': 'A.Md.Gz.',
+        'ama': 'A.Ma.', 'amapd': 'A.Ma.Pd.', 'ners': 'Ners'
+    };
+
+    function formatTitleCase(teks) {
+        return teks.toLowerCase().replace(/(^|[\s\-\/(\.])([a-z\u00C0-\u017F])/g, function (_, pemisah, huruf) {
+            return pemisah + huruf.toUpperCase();
+        });
+    }
+
+    function formatAlamatJudul(teks) {
+        return formatTitleCase(teks).replace(/(^|[\s\/])(Rt|Rw)(?=[\s\/0-9]|$)/g, function (_, pemisah, singkatan) {
+            return pemisah + singkatan.toUpperCase();
+        });
+    }
+
+    function formatNamaGelar(teks, paksaSemua) {
+        const bagianList = teks.split(/(\s+|,)/);
+        return bagianList.map(function (bagian, idx) {
+            if (!bagian || /^(\s+|,)+$/.test(bagian)) return bagian;
+            const kataSudahSelesai = paksaSemua || idx < bagianList.length - 1;
+            const kunci = bagian.replace(/\./g, '').toLowerCase();
+            if (kataSudahSelesai && KAMUS_GELAR[kunci]) {
+                return KAMUS_GELAR[kunci];
+            }
+            return formatTitleCase(bagian);
+        }).join('');
+    }
+
+    function adalahKolomNamaGelar(el) {
+        if (el.hasAttribute('data-nama-gelar') || el.classList.contains('input-nama-gelar')) return true;
+        const identitas = ((el.name || '') + ' ' + (el.id || '')).toLowerCase();
+        return identitas.includes('nama');
+    }
+
+    function dikecualikan(el) {
+        if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return true;
+        if (el.readOnly || el.disabled) return true;
+
+        const tipeSkip = ['password', 'email', 'number', 'url', 'date', 'hidden', 'file', 'tel', 'search'];
+        if (tipeSkip.includes((el.type || '').toLowerCase())) return true;
+
+        const formInduk = el.closest('form');
+        if (formInduk && (formInduk.getAttribute('method') || '').toLowerCase() === 'get') {
+            return true;
+        }
+
+        const identitas = ((el.name || '') + ' ' + (el.id || '')).toLowerCase();
+        const kataKunciSkip = ['username', 'sandi', 'password', 'token', 'chat_id', 'slug', 'url', 'link', 'kode', 'telepon', 'hp', 'wa'];
+        for (let i = 0; i < kataKunciSkip.length; i++) {
+            if (identitas.includes(kataKunciSkip[i])) return true;
+        }
+
+        return Boolean(
+            el.closest('.input-sandi-grup') ||
+            el.hasAttribute('data-no-format') ||
+            el.hasAttribute('data-nik') ||
+            el.hasAttribute('data-kk') ||
+            el.hasAttribute('data-tanggal') ||
+            el.hasAttribute('data-kapital') ||
+            el.classList.contains('input-kapital')
+        );
+    }
+
+    function siapkanAtributInput(root) {
+        (root || document).querySelectorAll('input, textarea').forEach(function (el) {
+            if (el.hasAttribute('data-kapital') || el.classList.contains('input-kapital')) {
+                el.setAttribute('autocapitalize', 'characters');
+                el.setAttribute('autocorrect', 'off');
+                el.setAttribute('spellcheck', 'false');
+                el.style.setProperty('text-transform', 'uppercase', 'important');
+                return;
+            }
+            if (!dikecualikan(el)) {
+                el.setAttribute('autocomplete', 'off');
+                el.setAttribute('autocapitalize', 'words');
+                el.setAttribute('autocorrect', 'off');
+                el.setAttribute('spellcheck', 'false');
+                el.style.setProperty('text-transform', 'none', 'important');
+            }
+        });
+    }
+
+    function formatElemenLive(target, paksaSelesai, sedangMenghapus) {
+        if (!target || dikecualikan(target)) return;
+
+        const nilaiAsli = target.value;
+        if (nilaiAsli === '') return;
+
+        const isNama = adalahKolomNamaGelar(target);
+        const posKursor = typeof target.selectionStart === 'number' ? target.selectionStart : nilaiAsli.length;
+        const sebelum   = nilaiAsli.slice(0, posKursor);
+        const sesudah   = nilaiAsli.slice(posKursor);
+
+        let sebelumBaru, sesudahBaru;
+        if (isNama) {
+            sebelumBaru = sedangMenghapus ? formatTitleCase(sebelum) : formatNamaGelar(sebelum, paksaSelesai);
+            sesudahBaru = formatTitleCase(sesudah);
+        } else {
+            sebelumBaru = formatAlamatJudul(sebelum);
+            sesudahBaru = formatAlamatJudul(sesudah);
+        }
+
+        const hasil = sebelumBaru + sesudahBaru;
+        target.style.setProperty('text-transform', 'none', 'important');
+
+        if (nilaiAsli !== hasil) {
+            target.value = hasil;
+            if (typeof target.selectionStart === 'number') {
+                try {
+                    target.setSelectionRange(sebelumBaru.length, sebelumBaru.length);
+                } catch (err) {}
+            }
+        }
+    }
+
+    window.FormatTeksDesa = {
+        titleCase: formatAlamatJudul,
+        namaGelar: function (teks) {
+            return formatNamaGelar(teks, true);
+        }
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        siapkanAtributInput(document);
+
+        if (typeof MutationObserver !== 'undefined') {
+            const pengamat = new MutationObserver(function (mutasiList) {
+                mutasiList.forEach(function (m) {
+                    m.addedNodes.forEach(function (node) {
+                        if (node.nodeType === 1) {
+                            siapkanAtributInput(node);
+                        }
+                    });
+                });
+            });
+            pengamat.observe(document.body, { childList: true, subtree: true });
+        }
+    });
+
+    function tanganiKetikanLangsung(e) {
+        const target = e.target;
+        if (!target) return;
+
+        if (target.hasAttribute('data-kapital') || target.classList.contains('input-kapital')) {
+            const pos = target.selectionStart;
+            const atas = target.value.toUpperCase();
+            if (target.value !== atas) {
+                target.value = atas;
+                if (typeof pos === 'number') {
+                    try { target.setSelectionRange(pos, pos); } catch (err) {}
+                }
+            }
+            return;
+        }
+
+        if (dikecualikan(target)) return;
+
+        const sedangMenghapus = Boolean(e.inputType && e.inputType.startsWith('delete'));
+        formatElemenLive(target, false, sedangMenghapus);
+
+        // Pastikan ulang setelah siklus render browser/keyboard selesai
+        setTimeout(function () {
+            if (document.activeElement === target) {
+                formatElemenLive(target, false, sedangMenghapus);
+            }
+        }, 0);
+    }
+
+    document.addEventListener('input', tanganiKetikanLangsung);
+    document.addEventListener('keyup', tanganiKetikanLangsung);
+    document.addEventListener('compositionend', function (e) {
+        formatElemenLive(e.target, false, false);
+    });
+
+    document.addEventListener('focusout', function (e) {
+        const target = e.target;
+        if (dikecualikan(target)) return;
+        const bersih = target.value.trim();
+        target.value = bersih !== ''
+            ? (adalahKolomNamaGelar(target) ? formatNamaGelar(bersih, true) : formatAlamatJudul(bersih))
+            : '';
+    });
+
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!form) return;
+        form.querySelectorAll('input, textarea').forEach(function (el) {
+            if (dikecualikan(el)) return;
+            const bersih = el.value.trim();
+            if (bersih !== '') {
+                el.value = adalahKolomNamaGelar(el)
+                    ? formatNamaGelar(bersih, true)
+                    : formatAlamatJudul(bersih);
+            }
+        });
+    }, true);
+})();
+</script>
 </body>
 </html>

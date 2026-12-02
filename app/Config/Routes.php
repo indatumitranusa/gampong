@@ -26,10 +26,15 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->post('penduduk/simpan', 'Admin\KependudukanController::simpan');
         $routes->get('penduduk/ubah/(:num)', 'Admin\KependudukanController::ubah/$1');
         $routes->post('penduduk/perbarui/(:num)', 'Admin\KependudukanController::perbarui/$1');
-
+        $routes->get('penduduk/ekspor-excel', 'Admin\KependudukanController::eksporExcel');
+        $routes->get('penduduk/cetak', 'Admin\KependudukanController::cetakLaporan');
         $routes->get('cek-nik', 'Admin\KependudukanController::cekNik');
         $routes->get('cek-kk', 'Admin\KependudukanController::cekKk');
-
+        $routes->get('penduduk/ekspor-excel', 'Admin\KependudukanController::eksporExcel');
+        $routes->get('penduduk/import', 'Admin\KependudukanController::importForm');
+        $routes->get('penduduk/import/template', 'Admin\KependudukanController::unduhTemplateImport');
+        $routes->post('penduduk/import/pratinjau', 'Admin\KependudukanController::pratinjauImport');
+        $routes->post('penduduk/import/simpan', 'Admin\KependudukanController::simpanImport');
         $routes->get('kk', 'Admin\KependudukanController::daftarKk');
         $routes->get('kk/(:segment)', 'Admin\KependudukanController::detailKk/$1');
     });
