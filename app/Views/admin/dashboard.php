@@ -189,7 +189,7 @@ if (! isset($kamusOtoritas['pengaturan_wilayah'])) {
                 <tr>
                     <th>Kategori</th>
                     <th>Modul Sistem</th>
-                    <th>Hak Aksi yang Diizinkan</th>
+                    <th>Hak Izin Akses</th>
                 </tr>
             </thead>
             <tbody>

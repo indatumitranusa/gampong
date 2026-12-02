@@ -21,33 +21,17 @@ $filterUmurMin    = (string) ($filter['umur_min'] ?? '');
 $filterUmurMax    = (string) ($filter['umur_max'] ?? '');
 
 $jumlahFilterAktif = 0;
-if ($filterQ !== '') {
-    $jumlahFilterAktif++;
-}
-if (! $terkunciDusun && $filterDusun !== '') {
-    $jumlahFilterAktif++;
-}
-if (strtoupper($filterStatus) !== 'HIDUP') {
-    $jumlahFilterAktif++;
-}
-if ($filterJk !== '') {
-    $jumlahFilterAktif++;
-}
-if ($filterHubungan !== '') {
-    $jumlahFilterAktif++;
-}
-if ($filterPerkawinan !== '') {
-    $jumlahFilterAktif++;
-}
-if ($filterPendidikan !== '') {
-    $jumlahFilterAktif++;
-}
-if ($filterPekerjaan !== '') {
-    $jumlahFilterAktif++;
-}
-if ($filterUmurMin !== '' || $filterUmurMax !== '') {
-    $jumlahFilterAktif++;
-}
+if ($filterQ !== '') $jumlahFilterAktif++;
+if (! $terkunciDusun && $filterDusun !== '') $jumlahFilterAktif++;
+if (strtoupper($filterStatus) !== 'HIDUP') $jumlahFilterAktif++;
+if ($filterJk !== '') $jumlahFilterAktif++;
+if ($filterHubungan !== '') $jumlahFilterAktif++;
+if ($filterPerkawinan !== '') $jumlahFilterAktif++;
+if ($filterPendidikan !== '') $jumlahFilterAktif++;
+if ($filterPekerjaan !== '') $jumlahFilterAktif++;
+if ($filterUmurMin !== '' || $filterUmurMax !== '') $jumlahFilterAktif++;
+
+$adaFilterAktif = (count($_GET) > 0) && ($jumlahFilterAktif > 0 || isset($_GET['status']));
 
 $parameterFilter = array_filter([
     'q'             => $filterQ,
@@ -62,12 +46,8 @@ $parameterFilter = array_filter([
     'umur_max'      => $filterUmurMax,
 ], static fn ($v) => $v !== '' && $v !== null);
 
-// Jika tidak ada filter yang diterapkan pengguna, URL ekspor dikosongkan parameternya
-// agar server mengekspor seluruh data penduduk lengkap tanpa terpengaruh pagination.
-$adaFilterAktif        = $jumlahFilterAktif > 0 || (isset($_GET['status']) && trim((string) $_GET['status']) !== '');
-$parameterFilterEkspor = $adaFilterAktif ? $parameterFilter : [];
-$queryEkspor           = http_build_query($parameterFilterEkspor);
-$urlEksporExcel        = site_url('admin/kependudukan/penduduk/ekspor-excel') . ($queryEkspor !== '' ? '?' . $queryEkspor : '');
+$queryEkspor    = $adaFilterAktif ? http_build_query($parameterFilter) : '';
+$urlEksporExcel = site_url('admin/kependudukan/penduduk/ekspor-excel') . ($queryEkspor !== '' ? '?' . $queryEkspor : '');
 
 $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($parameterFilter, $perPage): string {
     $params = array_merge($parameterFilter, [
@@ -128,9 +108,9 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
             <div class="kartu-sub">Pengelolaan biodata penduduk terintegrasi berdasarkan Nomor Induk Kependudukan dan Kartu Keluarga</div>
         </div>
         <div class="grup-tombol">
-            <a href="<?= esc($urlEksporExcel) ?>" class="tombol tombol-garis tombol-kecil">
+            <a id="btnExportExcelPenduduk" href="<?= esc($urlEksporExcel) ?>" class="tombol tombol-garis tombol-kecil">
                 <span data-ikon="surat" class="ikon-kecil"></span>
-                <span><?= $adaFilterAktif ? 'Export Excel (Hasil Filter)' : 'Export Excel (Semua Data)' ?></span>
+                <span id="teksExportExcelPenduduk"><?= $adaFilterAktif ? 'Export Excel (Hasil Filter)' : 'Export Excel (Semua Data)' ?></span>
             </a>
             <?php if (punya_akses('penduduk', 'tambah')) : ?>
                 <a href="<?= site_url('admin/kependudukan/penduduk/import') ?>" class="tombol tombol-garis tombol-kecil">
@@ -166,22 +146,12 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span data-ikon="sistem" class="ikon-kecil" style="color: var(--warna-utama);"></span>
                 <span style="font-weight: 700; font-size: 13.5px; color: var(--warna-teks);">Pencarian &amp; Filter Data Penduduk</span>
-                <?php if ($jumlahFilterAktif > 0) : ?>
-                    <span class="lencana lencana-hijau"><?= $jumlahFilterAktif ?> Filter Aktif</span>
-                <?php endif; ?>
+                <span id="badgeFilterAktifPenduduk" class="lencana lencana-hijau" style="<?= $jumlahFilterAktif > 0 ? '' : 'display:none;' ?>">
+                    <?= $jumlahFilterAktif ?> Filter Aktif
+                </span>
             </div>
 
             <div style="display: flex; align-items: center; gap: 8px;">
-                <?php if ($jumlahFilterAktif > 0) : ?>
-                    <a
-                        href="<?= site_url('admin/kependudukan/penduduk') ?>"
-                        class="tombol tombol-garis tombol-kecil"
-                        style="min-height: 30px; padding: 4px 10px; font-size: 12px;"
-                        onclick="event.stopPropagation();"
-                    >
-                        Reset
-                    </a>
-                <?php endif; ?>
                 <button
                     type="button"
                     id="btnToggleFilter"
@@ -208,8 +178,11 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
 
             <div class="grid-3" style="margin-bottom: 12px;">
                 <div>
-                    <label class="form-label" style="font-size: 12px;">Kata Kunci Pencarian</label>
-                    <input type="text" name="q" class="form-kontrol input-bebas" autocomplete="off" placeholder="NIK, No. KK, Nama, Ayah/Ibu..." value="<?= esc($filterQ) ?>">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label class="form-label" for="inputCariLivePenduduk" style="font-size: 12px;">Kata Kunci Pencarian</label>
+                        <span id="statusCariLivePenduduk" style="font-size: 11px; color: var(--warna-utama); font-weight: 600;"></span>
+                    </div>
+                    <input type="text" id="inputCariLivePenduduk" name="q" class="form-kontrol input-bebas" autocomplete="off" placeholder="NIK, No. KK, Nama, Ayah/Ibu..." value="<?= esc($filterQ) ?>">
                 </div>
 
                 <div>
@@ -318,10 +291,10 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
 
     <!-- Kontrol Jumlah Baris Per Halaman -->
     <div class="flex-antara" style="margin-bottom: 12px;">
-        <div style="font-size: 13px; color: var(--warna-redup);">
+        <div id="infoJumlahPenduduk" style="font-size: 13px; color: var(--warna-redup);">
             Menampilkan <strong><?= number_format($mulaiDari, 0, ',', '.') ?></strong> - <strong><?= number_format($sampaiDengan, 0, ',', '.') ?></strong> dari <strong><?= number_format($totalData, 0, ',', '.') ?></strong> data penduduk
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div id="kontrolLimitPenduduk" style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: 13px; color: var(--warna-teks-sekunder);">Tampilkan:</span>
             <?php foreach ($pilihanLimit as $jml) : ?>
                 <a
@@ -350,7 +323,7 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
                     <th>Aksi</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="tbodyPenduduk">
                 <?php if (empty($daftarWarga)) : ?>
                     <tr>
                         <td colspan="9" style="text-align: center; padding: 28px; color: var(--warna-redup);">
@@ -359,11 +332,6 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
                     </tr>
                 <?php else : ?>
                     <?php foreach ($daftarWarga as $idx => $warga) : ?>
-                        <?php
-                        $tglLahirTeks = (! empty($warga['tanggal_lahir']) && $warga['tanggal_lahir'] !== '0000-00-00')
-                            ? date('d/m/Y', strtotime($warga['tanggal_lahir']))
-                            : '-';
-                        ?>
                         <tr>
                             <td><?= $mulaiDari + $idx ?></td>
                             <td>
@@ -378,7 +346,7 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
                             </td>
                             <td><?= mb_strtoupper($warga['jenis_kelamin'], 'UTF-8') === 'LAKI-LAKI' ? 'L' : 'P' ?></td>
                             <td style="white-space: nowrap;">
-                                <?= esc($warga['tempat_lahir']) ?>, <?= $tglLahirTeks ?>
+                                <?= esc($warga['tempat_lahir']) ?>, <?= date('d/m/Y', strtotime($warga['tanggal_lahir'])) ?>
                                 <span class="lencana lencana-abu" style="margin-left: 4px;"><?= (int) ($warga['umur'] ?? 0) ?> Th</span>
                             </td>
                             <td><?= esc($warga['status_hubungan_keluarga']) ?></td>
@@ -410,46 +378,50 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
     </div>
 
     <!-- Navigasi Previous / Next -->
-    <?php if ($totalHalaman > 1) : ?>
-        <div class="flex-antara" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--warna-batas);">
-            <div style="font-size: 13px; color: var(--warna-redup);">
-                Halaman <strong><?= $halamanAktif ?></strong> dari <strong><?= $totalHalaman ?></strong>
-            </div>
-            <div class="grup-tombol">
-                <?php if ($halamanAktif > 1) : ?>
-                    <a href="<?= esc($buatUrlHalaman($halamanAktif - 1)) ?>" class="tombol tombol-garis tombol-kecil">
-                        <span data-ikon="panah-kiri" class="ikon-kecil"></span>
-                        <span>Previous</span>
-                    </a>
-                <?php else : ?>
-                    <button type="button" class="tombol tombol-garis tombol-kecil" disabled>
-                        <span data-ikon="panah-kiri" class="ikon-kecil"></span>
-                        <span>Previous</span>
-                    </button>
-                <?php endif; ?>
+    <div id="paginasiPenduduk">
+        <?php if ($totalHalaman > 1) : ?>
+            <div class="flex-antara" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--warna-batas);">
+                <div style="font-size: 13px; color: var(--warna-redup);">
+                    Halaman <strong><?= $halamanAktif ?></strong> dari <strong><?= $totalHalaman ?></strong>
+                </div>
+                <div class="grup-tombol">
+                    <?php if ($halamanAktif > 1) : ?>
+                        <a href="<?= esc($buatUrlHalaman($halamanAktif - 1)) ?>" class="tombol tombol-garis tombol-kecil">
+                            <span data-ikon="panah-kiri" class="ikon-kecil"></span>
+                            <span>Previous</span>
+                        </a>
+                    <?php else : ?>
+                        <button type="button" class="tombol tombol-garis tombol-kecil" disabled>
+                            <span data-ikon="panah-kiri" class="ikon-kecil"></span>
+                            <span>Previous</span>
+                        </button>
+                    <?php endif; ?>
 
-                <?php if ($halamanAktif < $totalHalaman) : ?>
-                    <a href="<?= esc($buatUrlHalaman($halamanAktif + 1)) ?>" class="tombol tombol-utama tombol-kecil">
-                        <span>Next</span>
-                        <span data-ikon="panah-kanan" class="ikon-kecil"></span>
-                    </a>
-                <?php else : ?>
-                    <button type="button" class="tombol tombol-utama tombol-kecil" disabled>
-                        <span>Next</span>
-                        <span data-ikon="panah-kanan" class="ikon-kecil"></span>
-                    </button>
-                <?php endif; ?>
+                    <?php if ($halamanAktif < $totalHalaman) : ?>
+                        <a href="<?= esc($buatUrlHalaman($halamanAktif + 1)) ?>" class="tombol tombol-utama tombol-kecil">
+                            <span>Next</span>
+                            <span data-ikon="panah-kanan" class="ikon-kecil"></span>
+                        </a>
+                    <?php else : ?>
+                        <button type="button" class="tombol tombol-utama tombol-kecil" disabled>
+                            <span>Next</span>
+                            <span data-ikon="panah-kanan" class="ikon-kecil"></span>
+                        </button>
+                    <?php endif; ?>
+                </div>
             </div>
-        </div>
-    <?php endif; ?>
+        <?php endif; ?>
+    </div>
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const headerFilter = document.getElementById('headerToggleFilter');
-    const panelFilter  = document.getElementById('isiPanelFilter');
-    const labelToggle  = document.getElementById('labelToggleFilter');
-    const ikonToggle   = document.getElementById('ikonToggleFilter');
+    const headerFilter   = document.getElementById('headerToggleFilter');
+    const panelFilter    = document.getElementById('isiPanelFilter');
+    const labelToggle    = document.getElementById('labelToggleFilter');
+    const ikonToggle     = document.getElementById('ikonToggleFilter');
+    const inputCariLive  = document.getElementById('inputCariLivePenduduk');
+    const statusCariLive = document.getElementById('statusCariLivePenduduk');
 
     if (!headerFilter || !panelFilter) return;
 
@@ -470,6 +442,86 @@ document.addEventListener('DOMContentLoaded', function () {
             ubahStatusFilter();
         }
     });
+
+    // Pencarian Langsung (Real-Time) untuk NIK, Nomor KK, Nama, maupun Ayah/Ibu
+    let timerCari = null;
+    let pengontrolFetch = null;
+
+    function jalankanPencarianLangsung() {
+        if (pengontrolFetch) {
+            pengontrolFetch.abort();
+        }
+        pengontrolFetch = new AbortController();
+
+        const formData = new FormData(panelFilter);
+        const params   = new URLSearchParams();
+
+        formData.forEach(function (val, key) {
+            const nilai = String(val).trim();
+            if (nilai !== '') {
+                params.set(key, nilai);
+            }
+        });
+
+        const urlTujuan = panelFilter.getAttribute('action') + (params.toString() !== '' ? '?' + params.toString() : '');
+        if (statusCariLive) statusCariLive.textContent = 'Mencari...';
+
+        fetch(urlTujuan, {
+            signal: pengontrolFetch.signal,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function (res) { return res.text(); })
+        .then(function (html) {
+            const parser = new DOMParser();
+            const doc    = parser.parseFromString(html, 'text/html');
+
+            const elemenSinkron = [
+                'tbodyPenduduk',
+                'infoJumlahPenduduk',
+                'kontrolLimitPenduduk',
+                'paginasiPenduduk'
+            ];
+
+            elemenSinkron.forEach(function (idEl) {
+                const asal   = doc.getElementById(idEl);
+                const target = document.getElementById(idEl);
+                if (asal && target) {
+                    target.innerHTML = asal.innerHTML;
+                }
+            });
+
+            const exportBaru = doc.getElementById('btnExportExcelPenduduk');
+            const exportLama = document.getElementById('btnExportExcelPenduduk');
+            if (exportBaru && exportLama) {
+                exportLama.setAttribute('href', exportBaru.getAttribute('href'));
+                const teksBaru = doc.getElementById('teksExportExcelPenduduk');
+                const teksLama = document.getElementById('teksExportExcelPenduduk');
+                if (teksBaru && teksLama) teksLama.textContent = teksBaru.textContent;
+            }
+
+            const badgeBaru = doc.getElementById('badgeFilterAktifPenduduk');
+            const badgeLama = document.getElementById('badgeFilterAktifPenduduk');
+            if (badgeBaru && badgeLama) {
+                badgeLama.style.display = badgeBaru.style.display;
+                badgeLama.textContent   = badgeBaru.textContent;
+            }
+
+            window.history.replaceState(null, '', urlTujuan);
+            if (statusCariLive) statusCariLive.textContent = '';
+        })
+        .catch(function (err) {
+            if (err.name !== 'AbortError' && statusCariLive) {
+                statusCariLive.textContent = '';
+            }
+        });
+    }
+
+    if (inputCariLive) {
+        inputCariLive.addEventListener('input', function () {
+            clearTimeout(timerCari);
+            timerCari = setTimeout(jalankanPencarianLangsung, 250);
+        });
+    }
 });
 </script>
 

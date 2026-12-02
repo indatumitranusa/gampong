@@ -36,8 +36,26 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->post('penduduk/import/pratinjau', 'Admin\KependudukanController::pratinjauImport');
         $routes->post('penduduk/import/simpan', 'Admin\KependudukanController::simpanImport');
         $routes->get('kk', 'Admin\KependudukanController::daftarKk');
+        $routes->get('kk/ekspor-excel', 'Admin\KependudukanController::eksporExcelKk');
+        $routes->get('kk/cetak', 'Admin\KependudukanController::cetakKk');
+        $routes->get('kk/import', 'Admin\KependudukanController::importKkForm');
+        $routes->get('kk/import/template', 'Admin\KependudukanController::unduhTemplateImportKk');
+        $routes->post('kk/import/pratinjau', 'Admin\KependudukanController::pratinjauImportKk');
+        $routes->post('kk/import/simpan', 'Admin\KependudukanController::simpanImportKk');
+        $routes->get('kk/(:segment)/cetak', 'Admin\KependudukanController::cetakDetailKk/$1');
         $routes->get('kk/(:segment)', 'Admin\KependudukanController::detailKk/$1');
+        $routes->get('mutasi', 'Admin\KependudukanController::mutasi');
+        $routes->get('mutasi/tambah', 'Admin\KependudukanController::tambahMutasi');
+        $routes->post('mutasi/simpan', 'Admin\KependudukanController::simpanMutasi');
+        $routes->post('mutasi/pulihkan/(:num)', 'Admin\KependudukanController::pulihkanMutasi/$1');
+        $routes->get('mutasi/ekspor-excel', 'Admin\KependudukanController::eksporExcelMutasi');
+        $routes->get('mutasi/cetak', 'Admin\KependudukanController::cetakMutasi');
+        $routes->get('mutasi/cari-warga', 'Admin\KependudukanController::cariWargaMutasi');
     });
+            // Pengaturan Desa / Gampong
+        $routes->get('pengaturan-desa', 'Admin\PengaturanDesaController::index');
+        $routes->post('pengaturan-desa/simpan', 'Admin\PengaturanDesaController::simpan');
+        $routes->post('pengaturan-desa/hapus-logo/(:segment)', 'Admin\PengaturanDesaController::hapusLogo/$1');
 });
 
 // Area Terlindungi Warga

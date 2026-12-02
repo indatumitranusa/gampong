@@ -209,7 +209,7 @@ class KependudukanController extends BaseController
         ]);
     }
 
-    /**
+/**
      * Memperbarui biodata penduduk yang sudah tersimpan.
      */
     public function perbarui(int $id)
@@ -290,6 +290,14 @@ class KependudukanController extends BaseController
         $db->table('penduduk')->where('id', $id)->update(array_intersect_key($dataUpdate, array_flip($kolomPenduduk)));
 
         $this->sinkronKartuKeluarga($dataUpdate);
+
+        $dataWargaMutasi = array_merge($lama, $dataUpdate);
+        $this->catatMutasiOtomatisDariPenduduk(
+            $db,
+            $dataWargaMutasi,
+            (string) ($lama['status_dasar'] ?? 'Hidup'),
+            (string) $dataUpdate['status_dasar']
+        );
 
         return redirect()->to(site_url('admin/kependudukan/penduduk'))->with('sukses', 'Perubahan biodata penduduk atas nama ' . $dataUpdate['nama_lengkap'] . ' berhasil disimpan.');
     }
@@ -392,7 +400,7 @@ class KependudukanController extends BaseController
     }
 
     /**
-     * Halaman daftar Kartu Keluarga (rute: admin/kependudukan/kk).
+     * Halaman Daftar Kartu Keluarga dengan statistik, filter lipat, dan pagination.
      */
     public function daftarKk()
     {
@@ -402,69 +410,74 @@ class KependudukanController extends BaseController
 
         $db            = \Config\Database::connect();
         $terkunciDusun = filter_dusun_aktif();
-        $kataKunci     = trim((string) $this->request->getGet('q'));
-        $filterDusun   = $terkunciDusun ? (string) $terkunciDusun : trim((string) $this->request->getGet('dusun'));
+        $pilihanLimit  = [10, 30, 100, 500];
+        $perPageReq    = (int) ($this->request->getGet('per_page') ?? 30);
+        $perPage       = in_array($perPageReq, $pilihanLimit, true) ? $perPageReq : 30;
 
-        $pakaiTabelKk = $db->tableExists('kartu_keluarga') && $db->fieldExists('status_kk', 'kartu_keluarga');
-        $kolomStatus  = $pakaiTabelKk
-            ? "COALESCE(MAX(kartu_keluarga.status_kk), 'AKTIF') AS status_kk"
-            : "'AKTIF' AS status_kk";
+        $hasilQuery    = $this->bangunQueryKk();
+        $filter        = $hasilQuery['filter'];
+        $sqlSubquery   = $hasilQuery['sql'];
+        $bindings      = $hasilQuery['bindings'];
 
-        $builder = $db->table('penduduk')
-            ->select("
-                penduduk.nomor_kk,
-                COALESCE(
-                    MAX(CASE WHEN UPPER(penduduk.status_hubungan_keluarga) = 'KEPALA KELUARGA' THEN penduduk.nama_lengkap ELSE NULL END),
-                    MIN(penduduk.nama_lengkap),
-                    '-'
-                ) AS kepala_keluarga_nama,
-                MAX(CASE WHEN UPPER(penduduk.status_hubungan_keluarga) = 'KEPALA KELUARGA' THEN penduduk.nik ELSE NULL END) AS kepala_keluarga_nik,
-                COALESCE(MAX(penduduk.alamat_sekarang), '-') AS alamat,
-                COALESCE(MAX(dusun.nama_dusun), '-') AS nama_dusun,
-                COUNT(penduduk.id) AS jumlah_anggota,
-                {$kolomStatus}
-            ", false)
-            ->join('dusun', 'dusun.id = penduduk.id_dusun', 'left')
-            ->where('UPPER(penduduk.status_dasar)', 'HIDUP')
-            ->where('penduduk.nomor_kk !=', '')
-            ->groupBy('penduduk.nomor_kk');
+        $halamanSaatIni = max(1, (int) ($this->request->getGet('page_kk') ?? 1));
+        $offset         = ($halamanSaatIni - 1) * $perPage;
 
-        if ($pakaiTabelKk) {
-            $builder->join('kartu_keluarga', 'kartu_keluarga.nomor_kk = penduduk.nomor_kk', 'left');
+        $totalBaris = (int) ($db->query("SELECT COUNT(*) AS jml FROM ({$sqlSubquery}) AS tbl_kk", $bindings)->getRow()->jml ?? 0);
+
+        $orderBySql = match ($filter['urutkan']) {
+            'nama_asc'     => 'kepala_keluarga_nama ASC, nomor_kk ASC',
+            'anggota_desc' => 'jumlah_anggota DESC, nomor_kk ASC',
+            'anggota_asc'  => 'jumlah_anggota ASC, nomor_kk ASC',
+            default        => 'nama_dusun ASC, nomor_kk ASC',
+        };
+
+        $daftarKk = $db->query(
+            "SELECT * FROM ({$sqlSubquery}) AS tbl_kk ORDER BY {$orderBySql} LIMIT {$perPage} OFFSET {$offset}",
+            $bindings
+        )->getResultArray();
+
+        $pager = service('pager');
+        $pager->store('kk', $halamanSaatIni, $perPage, $totalBaris);
+
+        // Statistik ringkas KK
+        $querySemua = $this->bangunQueryKk(true);
+        $semuaKk    = $db->query($querySemua['sql'], $querySemua['bindings'])->getResultArray();
+        $stat       = [
+            'total_kk_aktif'      => 0,
+            'total_anggota_aktif' => 0,
+            'kk_pindah'           => 0,
+            'kk_nonaktif'         => 0,
+        ];
+        foreach ($semuaKk as $rowKk) {
+            $st = strtoupper((string) ($rowKk['status_kk'] ?? 'AKTIF'));
+            if ($st === 'AKTIF') {
+                $stat['total_kk_aktif']++;
+                $stat['total_anggota_aktif'] += (int) ($rowKk['jumlah_anggota'] ?? 0);
+            } elseif ($st === 'PINDAH') {
+                $stat['kk_pindah']++;
+            } else {
+                $stat['kk_nonaktif']++;
+            }
         }
-
-        if ($filterDusun !== '') {
-            $builder->where('penduduk.id_dusun', (int) $filterDusun);
-        }
-
-        if ($kataKunci !== '') {
-            $builder->groupStart()
-                ->like('penduduk.nomor_kk', $kataKunci)
-                ->orLike('penduduk.nama_lengkap', $kataKunci)
-                ->orLike('penduduk.alamat_sekarang', $kataKunci)
-                ->groupEnd();
-        }
-
-        $daftarKk = $builder
-            ->orderBy('nama_dusun', 'ASC')
-            ->orderBy('penduduk.nomor_kk', 'ASC')
-            ->get()
-            ->getResultArray();
 
         $daftarDusun = $db->table('dusun')->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
 
         return view('admin/kependudukan/kartu_keluarga', [
             'judul_halaman' => 'Data Kartu Keluarga',
             'daftarKk'      => $daftarKk,
+            'pager'         => $pager,
+            'perPage'       => $perPage,
+            'pilihanLimit'  => $pilihanLimit,
+            'kataKunci'     => $filter['q'],
+            'filterDusun'   => $filter['dusun'],
+            'filter'        => $filter,
             'daftarDusun'   => $daftarDusun,
             'terkunciDusun' => $terkunciDusun,
-            'kataKunci'     => $kataKunci,
-            'filterDusun'   => $filterDusun,
+            'statistik'     => $stat,
         ]);
     }
-
-    /**
-     * Halaman rincian anggota dalam satu Nomor Kartu Keluarga (rute: admin/kependudukan/kk/(:segment)).
+/**
+     * Halaman rincian anggota keluarga berdasarkan Nomor Kartu Keluarga.
      */
     public function detailKk(string $nomorKk)
     {
@@ -472,54 +485,847 @@ class KependudukanController extends BaseController
             return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses ke modul Data Keluarga.');
         }
 
-        $nomorKkBersih = preg_replace('/\D/', '', $nomorKk);
+        $hasil = $this->ambilDataSatuKk($nomorKk);
+        if ($hasil === null) {
+            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Data Kartu Keluarga tidak ditemukan atau berada di luar wilayah tugas Anda.');
+        }
+
+        $pathView = is_file(APPPATH . 'Views/admin/detail_kk.php')
+            ? 'admin/detail_kk'
+            : 'admin/kependudukan/detail_kk';
+
+        return view($pathView, [
+            'judul_halaman' => 'Rincian Kartu Keluarga ' . $hasil['nomorKk'],
+            'nomorKk'       => $hasil['nomorKk'],
+            'ringkasanKk'   => $hasil['ringkasanKk'],
+            'anggota'       => $hasil['anggota'],
+        ]);
+    }
+
+    /**
+     * Halaman cetak Salinan Lembar Rincian Kartu Keluarga (per 1 KK) dengan kop surat resmi.
+     */
+    public function cetakDetailKk(string $nomorKk)
+    {
+        if (! punya_akses('keluarga', 'lihat')) {
+            return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses untuk mencetak rincian Kartu Keluarga.');
+        }
+
+        $hasil = $this->ambilDataSatuKk($nomorKk);
+        if ($hasil === null) {
+            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Data Kartu Keluarga tidak ditemukan atau berada di luar wilayah tugas Anda.');
+        }
+
+        $profilDesa = [
+            'sebutan_kabupaten'   => pengaturan_desa('sebutan_kabupaten', 'Kabupaten'),
+            'nama_kabupaten'      => pengaturan_desa('nama_kabupaten', 'Aceh Timur'),
+            'sebutan_kecamatan'   => pengaturan_desa('sebutan_kecamatan', 'Kecamatan'),
+            'nama_kecamatan'      => pengaturan_desa('nama_kecamatan', ''),
+            'sebutan_desa'        => pengaturan_desa('sebutan_desa', 'Desa'),
+            'nama_desa'           => pengaturan_desa('nama_desa', ''),
+            'alamat_kantor'       => pengaturan_desa('alamat_kantor', ''),
+            'kode_pos'            => pengaturan_desa('kode_pos', ''),
+            'email_desa'          => pengaturan_desa('email_desa', ''),
+            'telepon_desa'        => pengaturan_desa('telepon_desa', ''),
+            'logo_desa'           => pengaturan_desa('logo_desa', ''),
+            'sebutan_kepala_desa' => pengaturan_desa('sebutan_kepala_desa', 'Kepala Desa'),
+            'nama_kepala_desa'    => pengaturan_desa('nama_kepala_desa', ''),
+            'nip_kepala_desa'     => pengaturan_desa('nip_kepala_desa', ''),
+        ];
+
+        $pathView = is_file(APPPATH . 'Views/admin/cetak_detail_kk.php')
+            ? 'admin/cetak_detail_kk'
+            : 'admin/kependudukan/cetak_detail_kk';
+
+        return view($pathView, [
+            'judul_halaman' => 'Cetak Kartu Keluarga ' . $hasil['nomorKk'],
+            'nomorKk'       => $hasil['nomorKk'],
+            'ringkasanKk'   => $hasil['ringkasanKk'],
+            'anggota'       => $hasil['anggota'],
+            'profilDesa'    => $profilDesa,
+        ]);
+    }
+
+    /**
+     * Mengambil data lengkap 1 Kartu Keluarga beserta seluruh anggotanya
+     * yang diurutkan sesuai susunan hubungan dalam keluarga standar Dukcapil.
+     */
+    private function ambilDataSatuKk(string $nomorKk): ?array
+    {
+        $nomorKkBersih = (string) preg_replace('/\D/', '', $nomorKk);
+        if (strlen($nomorKkBersih) !== 16) {
+            return null;
+        }
+
         $db            = \Config\Database::connect();
         $terkunciDusun = filter_dusun_aktif();
 
-        $builder = $db->table('penduduk')
+        $infoKk = null;
+        if ($db->tableExists('kartu_keluarga')) {
+            $builderKk = $db->table('kartu_keluarga')
+                ->select('kartu_keluarga.*, dusun.nama_dusun')
+                ->join('dusun', 'dusun.id = kartu_keluarga.id_dusun', 'left')
+                ->where('kartu_keluarga.nomor_kk', $nomorKkBersih);
+
+            if ($terkunciDusun) {
+                $builderKk->where('kartu_keluarga.id_dusun', (int) $terkunciDusun);
+            }
+
+            $infoKk = $builderKk->get()->getRowArray();
+        }
+
+        $builderAnggota = $db->table('penduduk')
             ->select('penduduk.*, dusun.nama_dusun, TIMESTAMPDIFF(YEAR, penduduk.tanggal_lahir, CURDATE()) AS umur')
             ->join('dusun', 'dusun.id = penduduk.id_dusun', 'left')
             ->where('penduduk.nomor_kk', $nomorKkBersih);
 
         if ($terkunciDusun) {
-            $builder->where('penduduk.id_dusun', (int) $terkunciDusun);
+            $builderAnggota->where('penduduk.id_dusun', (int) $terkunciDusun);
         }
 
-        $anggota = $builder->orderBy('penduduk.id', 'ASC')->get()->getResultArray();
+        $urutanHubungan = "
+            CASE UPPER(penduduk.status_hubungan_keluarga)
+                WHEN 'KEPALA KELUARGA' THEN 1
+                WHEN 'SUAMI' THEN 2
+                WHEN 'ISTRI' THEN 3
+                WHEN 'ANAK' THEN 4
+                WHEN 'MENANTU' THEN 5
+                WHEN 'CUCU' THEN 6
+                WHEN 'ORANG TUA' THEN 7
+                WHEN 'MERTUA' THEN 8
+                WHEN 'FAMILI LAIN' THEN 9
+                WHEN 'PEMBANTU' THEN 10
+                ELSE 11
+            END ASC
+        ";
 
-        if (empty($anggota)) {
-            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Data Kartu Keluarga tidak ditemukan.');
+        $anggota = $builderAnggota
+            ->orderBy($urutanHubungan, '', false)
+            ->orderBy('penduduk.tanggal_lahir', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        if (! $infoKk && empty($anggota)) {
+            return null;
         }
 
-        $kepalaNama = $anggota[0]['nama_lengkap'] ?? '-';
-        $kepalaNik  = $anggota[0]['nik'] ?? '-';
+        $kepalaNama = (string) ($infoKk['kepala_keluarga_nama'] ?? '');
+        $kepalaNik  = (string) ($infoKk['kepala_keluarga_nik'] ?? '');
+        $namaDusun  = (string) ($infoKk['nama_dusun'] ?? '');
+        $alamat     = (string) ($infoKk['alamat'] ?? '');
+        $statusKk   = strtoupper((string) ($infoKk['status_kk'] ?? 'AKTIF'));
+
         foreach ($anggota as $ag) {
-            if (mb_strtoupper(trim((string) $ag['status_hubungan_keluarga']), 'UTF-8') === 'KEPALA KELUARGA') {
-                $kepalaNama = $ag['nama_lengkap'];
-                $kepalaNik  = $ag['nik'];
+            if ($namaDusun === '' && ! empty($ag['nama_dusun'])) {
+                $namaDusun = (string) $ag['nama_dusun'];
+            }
+            if ($alamat === '' && ! empty($ag['alamat_sekarang'])) {
+                $alamat = (string) $ag['alamat_sekarang'];
+            }
+            if (mb_strtoupper((string) $ag['status_hubungan_keluarga'], 'UTF-8') === 'KEPALA KELUARGA') {
+                $kepalaNama = (string) $ag['nama_lengkap'];
+                $kepalaNik  = (string) $ag['nik'];
+            }
+        }
+
+        return [
+            'nomorKk'     => $nomorKkBersih,
+            'ringkasanKk' => [
+                'kepala_nama' => $kepalaNama !== '' ? $kepalaNama : '(Belum Ditentukan)',
+                'kepala_nik'  => $kepalaNik,
+                'nama_dusun'  => $namaDusun !== '' ? $namaDusun : '-',
+                'alamat'      => $alamat !== '' ? $alamat : '-',
+                'status_kk'   => $statusKk,
+            ],
+            'anggota'     => $anggota,
+        ];
+    }
+    /**
+     * Menyusun query gabungan tabel kartu_keluarga dan penduduk tanpa batasan pagination.
+     */
+    private function bangunQueryKk(bool $abaikanFilterUser = false): array
+    {
+        $db            = \Config\Database::connect();
+        $terkunciDusun = filter_dusun_aktif();
+        $adaTabelKk    = $db->tableExists('kartu_keluarga');
+
+        $filter = [
+            'q'                  => $abaikanFilterUser ? '' : trim((string) $this->request->getGet('q')),
+            'dusun'              => $terkunciDusun ? (string) $terkunciDusun : ($abaikanFilterUser ? '' : trim((string) $this->request->getGet('dusun'))),
+            'status_kk'          => $abaikanFilterUser ? '' : strtoupper(trim((string) $this->request->getGet('status_kk'))),
+            'kelengkapan_kepala' => $abaikanFilterUser ? '' : strtoupper(trim((string) $this->request->getGet('kelengkapan_kepala'))),
+            'urutkan'            => $abaikanFilterUser ? '' : trim((string) $this->request->getGet('urutkan')),
+            'anggota_min'        => $abaikanFilterUser ? '' : trim((string) $this->request->getGet('anggota_min')),
+            'anggota_max'        => $abaikanFilterUser ? '' : trim((string) $this->request->getGet('anggota_max')),
+        ];
+
+        $bindings = [];
+
+        if ($adaTabelKk) {
+            $kolomKk   = $db->getFieldNames('kartu_keluarga');
+            $adaStatus = in_array('status_kk', $kolomKk, true);
+            $kolStatus = $adaStatus
+                ? "COALESCE(NULLIF(UPPER(kk.status_kk), ''), IF(COALESCE(p_agg.jumlah_anggota, 0) > 0, 'AKTIF', 'NONAKTIF'))"
+                : "IF(COALESCE(p_agg.jumlah_anggota, 0) > 0, 'AKTIF', 'NONAKTIF')";
+
+            $sql = "
+                SELECT
+                    kk.nomor_kk,
+                    COALESCE(NULLIF(p_agg.kepala_nama, ''), kk.kepala_keluarga_nama, '') AS kepala_keluarga_nama,
+                    COALESCE(NULLIF(p_agg.kepala_nik, ''), kk.kepala_keluarga_nik, '') AS kepala_keluarga_nik,
+                    COALESCE(kk.id_dusun, p_agg.id_dusun_utama) AS id_dusun,
+                    COALESCE(d.nama_dusun, '-') AS nama_dusun,
+                    COALESCE(NULLIF(kk.alamat, ''), p_agg.alamat_utama, '-') AS alamat,
+                    COALESCE(p_agg.jumlah_anggota, 0) AS jumlah_anggota,
+                    COALESCE(p_agg.daftar_anggota, '') AS daftar_anggota,
+                    COALESCE(p_agg.daftar_nik_anggota, '') AS daftar_nik_anggota,
+                    {$kolStatus} AS status_kk
+                FROM kartu_keluarga kk
+                LEFT JOIN (
+                    SELECT
+                        nomor_kk,
+                        MAX(CASE WHEN UPPER(status_hubungan_keluarga) = 'KEPALA KELUARGA' AND UPPER(status_dasar) = 'HIDUP' THEN nama_lengkap ELSE NULL END) AS kepala_nama,
+                        MAX(CASE WHEN UPPER(status_hubungan_keluarga) = 'KEPALA KELUARGA' AND UPPER(status_dasar) = 'HIDUP' THEN nik ELSE NULL END) AS kepala_nik,
+                        MAX(id_dusun) AS id_dusun_utama,
+                        MAX(alamat_sekarang) AS alamat_utama,
+                        SUM(CASE WHEN UPPER(status_dasar) = 'HIDUP' THEN 1 ELSE 0 END) AS jumlah_anggota,
+                        GROUP_CONCAT(CASE WHEN UPPER(status_dasar) = 'HIDUP' THEN nama_lengkap ELSE NULL END SEPARATOR ', ') AS daftar_anggota,
+                        GROUP_CONCAT(nik SEPARATOR ',') AS daftar_nik_anggota
+                    FROM penduduk
+                    GROUP BY nomor_kk
+                ) p_agg ON p_agg.nomor_kk = kk.nomor_kk
+                LEFT JOIN dusun d ON d.id = COALESCE(kk.id_dusun, p_agg.id_dusun_utama)
+                WHERE 1=1
+            ";
+        } else {
+            $sql = "
+                SELECT
+                    p.nomor_kk,
+                    COALESCE(MAX(CASE WHEN UPPER(p.status_hubungan_keluarga) = 'KEPALA KELUARGA' THEN p.nama_lengkap ELSE NULL END), '') AS kepala_keluarga_nama,
+                    COALESCE(MAX(CASE WHEN UPPER(p.status_hubungan_keluarga) = 'KEPALA KELUARGA' THEN p.nik ELSE NULL END), '') AS kepala_keluarga_nik,
+                    MAX(p.id_dusun) AS id_dusun,
+                    COALESCE(MAX(d.nama_dusun), '-') AS nama_dusun,
+                    COALESCE(MAX(p.alamat_sekarang), '-') AS alamat,
+                    SUM(CASE WHEN UPPER(p.status_dasar) = 'HIDUP' THEN 1 ELSE 0 END) AS jumlah_anggota,
+                    COALESCE(GROUP_CONCAT(CASE WHEN UPPER(p.status_dasar) = 'HIDUP' THEN p.nama_lengkap ELSE NULL END SEPARATOR ', '), '') AS daftar_anggota,
+                    COALESCE(GROUP_CONCAT(p.nik SEPARATOR ','), '') AS daftar_nik_anggota,
+                    IF(SUM(CASE WHEN UPPER(p.status_dasar) = 'HIDUP' THEN 1 ELSE 0 END) > 0, 'AKTIF', 'NONAKTIF') AS status_kk
+                FROM penduduk p
+                LEFT JOIN dusun d ON d.id = p.id_dusun
+                GROUP BY p.nomor_kk
+            ";
+        }
+
+        $outerSql = "SELECT * FROM ({$sql}) AS base_kk WHERE 1=1";
+
+        if ($filter['dusun'] !== '') {
+            $outerSql  .= " AND id_dusun = ?";
+            $bindings[] = (int) $filter['dusun'];
+        }
+
+        if ($filter['status_kk'] !== '') {
+            $outerSql  .= " AND status_kk = ?";
+            $bindings[] = $filter['status_kk'];
+        }
+
+        if ($filter['kelengkapan_kepala'] === 'ADA') {
+            $outerSql .= " AND kepala_keluarga_nama != ''";
+        } elseif ($filter['kelengkapan_kepala'] === 'BELUM') {
+            $outerSql .= " AND kepala_keluarga_nama = ''";
+        }
+
+        if ($filter['anggota_min'] !== '' && is_numeric($filter['anggota_min'])) {
+            $outerSql  .= " AND jumlah_anggota >= ?";
+            $bindings[] = (int) $filter['anggota_min'];
+        }
+
+        if ($filter['anggota_max'] !== '' && is_numeric($filter['anggota_max'])) {
+            $outerSql  .= " AND jumlah_anggota <= ?";
+            $bindings[] = (int) $filter['anggota_max'];
+        }
+
+        if ($filter['q'] !== '') {
+            $like       = '%' . $filter['q'] . '%';
+            $outerSql  .= " AND (nomor_kk LIKE ? OR kepala_keluarga_nama LIKE ? OR kepala_keluarga_nik LIKE ? OR alamat LIKE ? OR daftar_anggota LIKE ? OR daftar_nik_anggota LIKE ?)";
+            $bindings[] = $like;
+            $bindings[] = $like;
+            $bindings[] = $like;
+            $bindings[] = $like;
+            $bindings[] = $like;
+            $bindings[] = $like;
+        }
+
+        return [
+            'sql'      => $outerSql,
+            'bindings' => $bindings,
+            'filter'   => $filter,
+        ];
+    }
+
+    /**
+     * Export Excel (.xlsx asli) untuk Daftar Kartu Keluarga tanpa terpengaruh pagination.
+     */
+    public function eksporExcelKk()
+    {
+        if (! punya_akses('keluarga', 'lihat')) {
+            return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses untuk mengekspor data Kartu Keluarga.');
+        }
+
+        $db         = \Config\Database::connect();
+        $hasilQuery = $this->bangunQueryKk();
+        $filter     = $hasilQuery['filter'];
+
+        $daftarKk = $db->query(
+            "SELECT * FROM ({$hasilQuery['sql']}) AS tbl_ekspor ORDER BY nama_dusun ASC, nomor_kk ASC",
+            $hasilQuery['bindings']
+        )->getResultArray();
+
+        $header = [
+            'No',
+            'Nomor KK',
+            'NIK Kepala Keluarga',
+            'Nama Kepala Keluarga',
+            'Wilayah Dusun',
+            'Alamat Domisili',
+            'Jumlah Anggota Aktif (Jiwa)',
+            'Daftar Nama Anggota Aktif',
+            'Status KK',
+        ];
+
+        $baris = [];
+        foreach ($daftarKk as $idx => $kk) {
+            $baris[] = [
+                $idx + 1,
+                (string) ($kk['nomor_kk'] ?? ''),
+                (string) ($kk['kepala_keluarga_nik'] ?? ''),
+                (string) ($kk['kepala_keluarga_nama'] ?? ''),
+                (string) ($kk['nama_dusun'] ?? '-'),
+                (string) ($kk['alamat'] ?? '-'),
+                (int) ($kk['jumlah_anggota'] ?? 0),
+                (string) ($kk['daftar_anggota'] ?? '-'),
+                (string) ($kk['status_kk'] ?? 'AKTIF'),
+            ];
+        }
+
+        $ketBagian = [];
+        if ($filter['dusun'] !== '') {
+            $d = $db->table('dusun')->where('id', (int) $filter['dusun'])->get()->getRowArray();
+            if ($d) {
+                $ketBagian[] = 'Dusun: ' . $d['nama_dusun'];
+            }
+        }
+        if ($filter['status_kk'] !== '') {
+            $ketBagian[] = 'Status KK: ' . $filter['status_kk'];
+        }
+        if ($filter['anggota_min'] !== '' || $filter['anggota_max'] !== '') {
+            $ketBagian[] = 'Anggota: ' . ($filter['anggota_min'] !== '' ? $filter['anggota_min'] : '0') . '-' . ($filter['anggota_max'] !== '' ? $filter['anggota_max'] : '50') . ' Jiwa';
+        }
+        if ($filter['q'] !== '') {
+            $ketBagian[] = 'Kata Kunci: "' . $filter['q'] . '"';
+        }
+
+        $keterangan  = ! empty($ketBagian) ? implode(' | ', $ketBagian) : 'Semua Data Kartu Keluarga Lengkap';
+        $sebutanDesa = pengaturan_desa('sebutan_desa', 'Desa');
+        $namaDesa    = pengaturan_desa('nama_desa', '');
+        $excel       = new ExcelPendudukService();
+
+        $binaryXlsx = $excel->buatBinaryXlsx([
+            [
+                'nama'     => 'Data_Kartu_Keluarga',
+                'judul'    => 'REKAPITULASI KARTU KELUARGA ' . mb_strtoupper($sebutanDesa . ' ' . $namaDesa, 'UTF-8'),
+                'subjudul' => 'Kriteria: ' . $keterangan . ' | Total: ' . count($daftarKk) . ' KK | Diekspor: ' . date('d/m/Y H:i') . ' WIB',
+                'header'   => $header,
+                'baris'    => $baris,
+            ],
+        ]);
+
+        $namaFile = 'Data_Kartu_Keluarga_' . preg_replace('/[^A-Za-z0-9_]/', '_', $namaDesa) . '_' . date('Ymd_His') . '.xlsx';
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $namaFile . '"')
+            ->setHeader('Content-Length', (string) strlen($binaryXlsx))
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setBody($binaryXlsx);
+    }
+/**
+     * Halaman cetak rekapitulasi Kartu Keluarga siap cetak (F4/A4) dengan kop surat resmi.
+     * Mengikuti seluruh kriteria filter aktif tanpa batasan pagination.
+     */
+    public function cetakKk()
+    {
+        if (! punya_akses('keluarga', 'lihat')) {
+            return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses untuk mencetak rekapitulasi Kartu Keluarga.');
+        }
+
+        $db         = \Config\Database::connect();
+        $hasilQuery = $this->bangunQueryKk();
+        $filter     = $hasilQuery['filter'];
+
+        $orderBySql = match ($filter['urutkan']) {
+            'nama_asc'     => 'kepala_keluarga_nama ASC, nomor_kk ASC',
+            'anggota_desc' => 'jumlah_anggota DESC, nomor_kk ASC',
+            'anggota_asc'  => 'jumlah_anggota ASC, nomor_kk ASC',
+            default        => 'nama_dusun ASC, nomor_kk ASC',
+        };
+
+        $daftarKk = $db->query(
+            "SELECT * FROM ({$hasilQuery['sql']}) AS tbl_cetak ORDER BY {$orderBySql}",
+            $hasilQuery['bindings']
+        )->getResultArray();
+
+        $ketBagian = [];
+        if ($filter['dusun'] !== '') {
+            $d = $db->table('dusun')->where('id', (int) $filter['dusun'])->get()->getRowArray();
+            if ($d) {
+                $ketBagian[] = 'Wilayah Dusun: ' . $d['nama_dusun'];
+            }
+        }
+        if ($filter['status_kk'] !== '') {
+            $ketBagian[] = 'Status KK: ' . $filter['status_kk'];
+        }
+        if ($filter['kelengkapan_kepala'] === 'ADA') {
+            $ketBagian[] = 'Kepala Keluarga: Sudah Terisi';
+        } elseif ($filter['kelengkapan_kepala'] === 'BELUM') {
+            $ketBagian[] = 'Kepala Keluarga: Belum Terisi';
+        }
+        if ($filter['anggota_min'] !== '' || $filter['anggota_max'] !== '') {
+            $ketBagian[] = 'Jumlah Anggota: '
+                . ($filter['anggota_min'] !== '' ? $filter['anggota_min'] : '0')
+                . ' s/d '
+                . ($filter['anggota_max'] !== '' ? $filter['anggota_max'] : '50')
+                . ' Jiwa';
+        }
+        if ($filter['q'] !== '') {
+            $ketBagian[] = 'Kata Kunci: "' . $filter['q'] . '"';
+        }
+
+        $totalJiwa = 0;
+        foreach ($daftarKk as $kk) {
+            $totalJiwa += (int) ($kk['jumlah_anggota'] ?? 0);
+        }
+
+        $profilDesa = [
+            'sebutan_kabupaten'   => pengaturan_desa('sebutan_kabupaten', 'Kabupaten'),
+            'nama_kabupaten'      => pengaturan_desa('nama_kabupaten', 'Aceh Timur'),
+            'sebutan_kecamatan'   => pengaturan_desa('sebutan_kecamatan', 'Kecamatan'),
+            'nama_kecamatan'      => pengaturan_desa('nama_kecamatan', ''),
+            'sebutan_desa'        => pengaturan_desa('sebutan_desa', 'Desa'),
+            'nama_desa'           => pengaturan_desa('nama_desa', ''),
+            'alamat_kantor'       => pengaturan_desa('alamat_kantor', ''),
+            'kode_pos'            => pengaturan_desa('kode_pos', ''),
+            'email_desa'          => pengaturan_desa('email_desa', ''),
+            'telepon_desa'        => pengaturan_desa('telepon_desa', ''),
+            'logo_desa'           => pengaturan_desa('logo_desa', ''),
+            'sebutan_kepala_desa' => pengaturan_desa('sebutan_kepala_desa', 'Kepala Desa'),
+            'nama_kepala_desa'    => pengaturan_desa('nama_kepala_desa', ''),
+            'nip_kepala_desa'     => pengaturan_desa('nip_kepala_desa', ''),
+        ];
+
+        return view('admin/kependudukan/cetak_kk', [
+            'judul_halaman'    => 'Cetak Rekapitulasi Kartu Keluarga',
+            'daftarKk'         => $daftarKk,
+            'totalKk'          => count($daftarKk),
+            'totalJiwa'        => $totalJiwa,
+            'keteranganFilter' => ! empty($ketBagian) ? implode(' | ', $ketBagian) : 'Semua Data Kartu Keluarga Lengkap',
+            'profilDesa'       => $profilDesa,
+        ]);
+    }
+    /**
+     * Halaman utama Import Kartu Keluarga.
+     */
+    public function importKkForm()
+    {
+        if (! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Anda tidak memiliki hak akses untuk mengimpor data Kartu Keluarga.');
+        }
+
+        return view('admin/kependudukan/import_kk', [
+            'judul_halaman'  => 'Import Data Kartu Keluarga',
+            'hasilPratinjau' => null,
+        ]);
+    }
+
+    /**
+     * Mengunduh template import Kartu Keluarga .xlsx asli berisi 2 lembar kerja.
+     */
+    public function unduhTemplateImportKk()
+    {
+        if (! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Anda tidak memiliki hak akses untuk mengunduh template KK.');
+        }
+
+        $db              = \Config\Database::connect();
+        $daftarDusun     = $db->table('dusun')->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
+        $namaDusunContoh = $daftarDusun[0]['nama_dusun'] ?? 'Dusun Meunasah Baro';
+
+        $headerTemplate = [
+            'Nomor KK',
+            'NIK Kepala Keluarga',
+            'Nama Kepala Keluarga',
+            'Wilayah Dusun',
+            'Alamat Domisili',
+            'Status KK',
+        ];
+
+        $contohBaris = [
+            [
+                '1103010101100001',
+                '1103010101850001',
+                'Dr. H. Syarifuddin, S.Sos.',
+                $namaDusunContoh,
+                $namaDusunContoh,
+                'AKTIF',
+            ],
+        ];
+
+        $listDusun  = array_map(static fn ($d) => (string) $d['nama_dusun'], $daftarDusun);
+        $listStatus = ['AKTIF', 'PINDAH', 'NONAKTIF'];
+        $maxBaris   = max(count($listDusun), count($listStatus));
+        $barisRef   = [];
+
+        for ($i = 0; $i < $maxBaris; $i++) {
+            $barisRef[] = [
+                $listDusun[$i] ?? '',
+                $listStatus[$i] ?? '',
+            ];
+        }
+
+        $excel      = new ExcelPendudukService();
+        $binaryXlsx = $excel->buatBinaryXlsx([
+            [
+                'nama'   => 'Template_Import_KK',
+                'header' => $headerTemplate,
+                'baris'  => $contohBaris,
+            ],
+            [
+                'nama'     => 'Referensi_KK',
+                'judul'    => 'REFERENSI WILAYAH DUSUN & STATUS KARTU KELUARGA',
+                'subjudul' => 'Hapus baris contoh pada lembar Template_Import_KK sebelum mengunggah data asli.',
+                'header'   => ['Wilayah Dusun Terdaftar', 'Status KK Valid'],
+                'baris'    => $barisRef,
+            ],
+        ]);
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="Template_Import_Kartu_Keluarga.xlsx"')
+            ->setHeader('Content-Length', (string) strlen($binaryXlsx))
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setBody($binaryXlsx);
+    }
+
+    /**
+     * Memeriksa file unggahan KK dan menampilkan pratinjau validasi & anti-duplikat Nomor KK.
+     */
+    public function pratinjauImportKk()
+    {
+        if (! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Anda tidak memiliki hak akses untuk mengimpor data Kartu Keluarga.');
+        }
+
+        $file = $this->request->getFile('file_excel');
+        if (! $file || ! $file->isValid()) {
+            return redirect()->back()->with('error', 'Pilih berkas Excel (.xlsx) atau CSV terlebih dahulu.');
+        }
+
+        $ekstensi = strtolower($file->getClientExtension());
+        if (! in_array($ekstensi, ['xlsx', 'csv'], true)) {
+            return redirect()->back()->with('error', 'Format berkas harus .xlsx (Excel) atau .csv.');
+        }
+
+        $excel = new ExcelPendudukService();
+        try {
+            $semuaBaris = $excel->bacaFileTabel($file->getTempName(), $ekstensi);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal membaca berkas: ' . $e->getMessage());
+        }
+
+        $indeksHeader = null;
+        $petaKolom    = [];
+
+        foreach ($semuaBaris as $idx => $baris) {
+            $kandidat = [];
+            foreach ($baris as $colIdx => $namaCol) {
+                $norm = $excel->normalisasiKunci((string) $namaCol);
+                if (in_array($norm, ['NOMOR KK', 'NO KK', 'NO KARTU KELUARGA', 'NOMOR KARTU KELUARGA'], true)) {
+                    $kandidat['nomor_kk'] = $colIdx;
+                }
+                if (in_array($norm, ['NIK KEPALA KELUARGA', 'NIK KEPALA', 'NIK'], true)) {
+                    $kandidat['kepala_nik'] = $colIdx;
+                }
+                if (in_array($norm, ['NAMA KEPALA KELUARGA', 'KEPALA KELUARGA', 'NAMA LENGKAP'], true)) {
+                    $kandidat['kepala_nama'] = $colIdx;
+                }
+                if (in_array($norm, ['WILAYAH DUSUN', 'DUSUN', 'NAMA DUSUN'], true)) {
+                    $kandidat['dusun'] = $colIdx;
+                }
+                if (in_array($norm, ['ALAMAT DOMISILI', 'ALAMAT SEKARANG', 'ALAMAT'], true)) {
+                    $kandidat['alamat'] = $colIdx;
+                }
+                if (in_array($norm, ['STATUS KK', 'STATUS'], true)) {
+                    $kandidat['status_kk'] = $colIdx;
+                }
+            }
+
+            if (isset($kandidat['nomor_kk'], $kandidat['kepala_nama'])) {
+                $indeksHeader = $idx;
+                $petaKolom    = $kandidat;
                 break;
             }
         }
 
-        $infoKk = [
-            'nomor_kk'             => $nomorKkBersih,
-            'kepala_keluarga_nama' => $kepalaNama,
-            'kepala_keluarga_nik'  => $kepalaNik,
-            'nama_dusun'           => $anggota[0]['nama_dusun'] ?? '-',
-            'alamat'               => $anggota[0]['alamat_sekarang'] ?? '-',
-            'status_kk'            => 'AKTIF',
+        if ($indeksHeader === null) {
+            return redirect()->back()->with('error', 'Struktur kolom tidak sesuai template. Pastikan kolom Nomor KK dan Nama Kepala Keluarga tersedia.');
+        }
+
+        $db            = \Config\Database::connect();
+        $terkunciDusun = filter_dusun_aktif();
+
+        // Kumpulkan Nomor KK yang sudah terdaftar di database
+        $kkDbMap = [];
+        if ($db->tableExists('kartu_keluarga')) {
+            foreach ($db->table('kartu_keluarga')->select('nomor_kk, kepala_keluarga_nama')->get()->getResultArray() as $r) {
+                $kkDbMap[(string) $r['nomor_kk']] = $r['kepala_keluarga_nama'] ?: 'Terdaftar di Master KK';
+            }
+        }
+        foreach ($db->table('penduduk')->select('nomor_kk, MAX(nama_lengkap) AS nama')->groupBy('nomor_kk')->get()->getResultArray() as $r) {
+            if (! isset($kkDbMap[(string) $r['nomor_kk']])) {
+                $kkDbMap[(string) $r['nomor_kk']] = $r['nama'] ?: 'Terdaftar di Data Penduduk';
+            }
+        }
+
+        // Peta wilayah dusun
+        $dusunMap = [];
+        foreach ($db->table('dusun')->get()->getResultArray() as $d) {
+            $kunci            = $excel->normalisasiKunci((string) $d['nama_dusun']);
+            $dusunMap[$kunci] = ['id' => (int) $d['id'], 'nama' => (string) $d['nama_dusun']];
+            $tanpaPrefix      = trim((string) preg_replace('/^DUSUN\s+/u', '', $kunci));
+            if ($tanpaPrefix !== '') {
+                $dusunMap[$tanpaPrefix] = ['id' => (int) $d['id'], 'nama' => (string) $d['nama_dusun']];
+            }
+        }
+
+        $kkDalamFile   = [];
+        $dataValidSiap = [];
+        $laporanBaris  = [];
+        $ringkasan     = [
+            'total_dibaca'   => 0,
+            'valid'          => 0,
+            'duplikat'       => 0,
+            'error_validasi' => 0,
         ];
 
-        $namaViewDetail = is_file(APPPATH . 'Views/admin/kependudukan/detail_kartu_keluarga.php')
-            ? 'admin/kependudukan/detail_kartu_keluarga'
-            : 'admin/kependudukan/detail_kk';
+        $ambilSel = static fn (array $baris, string $k): string => isset($petaKolom[$k]) ? trim((string) ($baris[$petaKolom[$k]] ?? '')) : '';
 
-        return view($namaViewDetail, [
-            'judul_halaman' => 'Rincian Kartu Keluarga ' . $nomorKkBersih,
-            'nomorKk'       => $nomorKkBersih,
-            'kk'            => $infoKk,
-            'anggota'       => $anggota,
+        for ($i = $indeksHeader + 1, $total = count($semuaBaris); $i < $total; $i++) {
+            $baris = $semuaBaris[$i];
+            if (trim(implode('', $baris)) === '') {
+                continue;
+            }
+
+            $nomorBarisExcel = $i + 1;
+            $ringkasan['total_dibaca']++;
+
+            $kkRaw         = preg_replace('/\D/', '', $ambilSel($baris, 'nomor_kk'));
+            $nikKepalaRaw  = preg_replace('/\D/', '', $ambilSel($baris, 'kepala_nik'));
+            $namaKepala    = $excel->formatNamaGelar($ambilSel($baris, 'kepala_nama'));
+            $dusunRaw      = $ambilSel($baris, 'dusun');
+            $alamatFormat  = $excel->formatTitleCase($ambilSel($baris, 'alamat'));
+            $statusKkRaw   = strtoupper($ambilSel($baris, 'status_kk') ?: 'AKTIF');
+
+            $masalah       = [];
+            $kategoriUtama = 'VALID';
+
+            if (! preg_match('/^\d{16}$/', $kkRaw)) {
+                $masalah[]     = 'Nomor KK wajib 16 digit angka (terbaca ' . strlen($kkRaw) . ' digit).';
+                $kategoriUtama = 'ERROR';
+            } elseif (isset($kkDbMap[$kkRaw])) {
+                $masalah[]     = 'Nomor KK sudah terdaftar di database (' . $kkDbMap[$kkRaw] . ').';
+                $kategoriUtama = 'DUPLIKAT_DB';
+            } elseif (isset($kkDalamFile[$kkRaw])) {
+                $masalah[]     = 'Nomor KK duplikat di dalam file Excel (sama dengan baris ke-' . $kkDalamFile[$kkRaw] . ').';
+                $kategoriUtama = 'DUPLIKAT_FILE';
+            }
+
+            if ($nikKepalaRaw !== '' && ! preg_match('/^\d{16}$/', $nikKepalaRaw)) {
+                $masalah[] = 'NIK Kepala Keluarga jika diisi wajib 16 digit angka.';
+                if ($kategoriUtama === 'VALID') {
+                    $kategoriUtama = 'ERROR';
+                }
+            }
+
+            if ($namaKepala === '') {
+                $masalah[] = 'Nama Kepala Keluarga wajib diisi.';
+                if ($kategoriUtama === 'VALID') {
+                    $kategoriUtama = 'ERROR';
+                }
+            }
+
+            if (! in_array($statusKkRaw, ['AKTIF', 'PINDAH', 'NONAKTIF'], true)) {
+                $masalah[] = 'Status KK harus AKTIF, PINDAH, atau NONAKTIF.';
+                if ($kategoriUtama === 'VALID') {
+                    $kategoriUtama = 'ERROR';
+                }
+            }
+
+            $idDusunTerpilih   = null;
+            $namaDusunTerpilih = '';
+            $kunciDusun        = $excel->normalisasiKunci($dusunRaw);
+
+            if ($terkunciDusun) {
+                $idDusunTerpilih = (int) $terkunciDusun;
+                foreach ($dusunMap as $dm) {
+                    if ($dm['id'] === $idDusunTerpilih) {
+                        $namaDusunTerpilih = $dm['nama'];
+                        break;
+                    }
+                }
+                if ($kunciDusun !== '' && isset($dusunMap[$kunciDusun]) && $dusunMap[$kunciDusun]['id'] !== $idDusunTerpilih) {
+                    $masalah[] = 'Wilayah Dusun di luar hak akses akun Anda (' . $dusunRaw . ').';
+                    if ($kategoriUtama === 'VALID') {
+                        $kategoriUtama = 'ERROR';
+                    }
+                }
+            } else {
+                if ($kunciDusun !== '' && isset($dusunMap[$kunciDusun])) {
+                    $idDusunTerpilih   = $dusunMap[$kunciDusun]['id'];
+                    $namaDusunTerpilih = $dusunMap[$kunciDusun]['nama'];
+                } else {
+                    $masalah[] = 'Wilayah Dusun tidak ditemukan di master dusun ("' . $dusunRaw . '").';
+                    if ($kategoriUtama === 'VALID') {
+                        $kategoriUtama = 'ERROR';
+                    }
+                }
+            }
+
+            if (preg_match('/^\d{16}$/', $kkRaw) && ! isset($kkDalamFile[$kkRaw])) {
+                $kkDalamFile[$kkRaw] = $nomorBarisExcel;
+            }
+
+            if (empty($masalah)) {
+                $ringkasan['valid']++;
+                $dataValidSiap[] = [
+                    'nomor_kk'             => $kkRaw,
+                    'kepala_keluarga_nik'  => $nikKepalaRaw !== '' ? $nikKepalaRaw : null,
+                    'kepala_keluarga_nama' => $namaKepala,
+                    'id_dusun'             => $idDusunTerpilih,
+                    'alamat'               => $alamatFormat !== '' ? $alamatFormat : $namaDusunTerpilih,
+                    'status_kk'            => $statusKkRaw,
+                ];
+
+                $laporanBaris[] = [
+                    'baris'       => $nomorBarisExcel,
+                    'nomor_kk'    => $kkRaw,
+                    'kepala_nik'  => $nikKepalaRaw,
+                    'kepala_nama' => $namaKepala,
+                    'dusun'       => $namaDusunTerpilih,
+                    'alamat'      => $alamatFormat !== '' ? $alamatFormat : $namaDusunTerpilih,
+                    'status_kk'   => $statusKkRaw,
+                    'status'      => 'VALID',
+                    'kategori'    => 'Siap Diimpor',
+                    'keterangan'  => 'Lolos seluruh validasi 16 digit Nomor KK & anti-duplikat.',
+                ];
+            } else {
+                if (str_starts_with($kategoriUtama, 'DUPLIKAT')) {
+                    $ringkasan['duplikat']++;
+                    $labelKategori = $kategoriUtama === 'DUPLIKAT_DB' ? 'Duplikat Nomor KK (Database)' : 'Duplikat Nomor KK (Dalam File)';
+                } else {
+                    $ringkasan['error_validasi']++;
+                    $labelKategori = 'Error Validasi Data';
+                }
+
+                $laporanBaris[] = [
+                    'baris'       => $nomorBarisExcel,
+                    'nomor_kk'    => $kkRaw !== '' ? $kkRaw : '(Kosong)',
+                    'kepala_nik'  => $nikKepalaRaw,
+                    'kepala_nama' => $namaKepala !== '' ? $namaKepala : '(Kosong)',
+                    'dusun'       => $namaDusunTerpilih !== '' ? $namaDusunTerpilih : $dusunRaw,
+                    'alamat'      => $alamatFormat,
+                    'status_kk'   => $statusKkRaw,
+                    'status'      => 'DILEWATI',
+                    'kategori'    => $labelKategori,
+                    'keterangan'  => implode(' ', $masalah),
+                ];
+            }
+        }
+
+        $tokenImport = bin2hex(random_bytes(16));
+        session()->set('import_kk_payload_' . $tokenImport, $dataValidSiap);
+
+        return view('admin/kependudukan/import_kk', [
+            'judul_halaman'  => 'Pratinjau Hasil Validasi Import Kartu Keluarga',
+            'hasilPratinjau' => [
+                'token'     => $tokenImport,
+                'namaFile'  => $file->getClientName(),
+                'ringkasan' => $ringkasan,
+                'baris'     => $laporanBaris,
+            ],
         ]);
+    }
+
+    /**
+     * Menyimpan baris Kartu Keluarga valid hasil pratinjau ke database.
+     */
+    public function simpanImportKk()
+    {
+        if (! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to(site_url('admin/kependudukan/kk'))->with('error', 'Anda tidak memiliki hak akses untuk menyimpan hasil import Kartu Keluarga.');
+        }
+
+        $token     = trim((string) $this->request->getPost('token_import'));
+        $kunciSesi = 'import_kk_payload_' . $token;
+        $dataValid = session()->get($kunciSesi);
+
+        if (! is_array($dataValid) || empty($dataValid)) {
+            return redirect()->to(site_url('admin/kependudukan/kk/import'))->with('error', 'Sesi pratinjau import KK tidak ditemukan atau tidak ada data valid yang dapat disimpan.');
+        }
+
+        session()->remove($kunciSesi);
+
+        $db = \Config\Database::connect();
+        if (! $db->tableExists('kartu_keluarga')) {
+            return redirect()->to(site_url('admin/kependudukan/kk/import'))->with('error', 'Tabel kartu_keluarga belum tersedia di database.');
+        }
+
+        $kolomKk        = $db->getFieldNames('kartu_keluarga');
+        $sekarang       = date('Y-m-d H:i:s');
+        $berhasilSimpan = 0;
+        $dilewatiGanda  = 0;
+
+        $db->transBegin();
+
+        try {
+            foreach ($dataValid as $item) {
+                $sudahAda = $db->table('kartu_keluarga')->where('nomor_kk', $item['nomor_kk'])->countAllResults() > 0;
+                if ($sudahAda) {
+                    $dilewatiGanda++;
+                    continue;
+                }
+
+                $item['created_at'] = $sekarang;
+                $item['updated_at'] = $sekarang;
+                $db->table('kartu_keluarga')->insert(array_intersect_key($item, array_flip($kolomKk)));
+                $berhasilSimpan++;
+            }
+
+            if ($db->transStatus() === false) {
+                $db->transRollback();
+                return redirect()->to(site_url('admin/kependudukan/kk/import'))->with('error', 'Terjadi kegagalan transaksi database saat menyimpan data KK.');
+            }
+
+            $db->transCommit();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            return redirect()->to(site_url('admin/kependudukan/kk/import'))->with('error', 'Gagal menyimpan hasil import KK: ' . $e->getMessage());
+        }
+
+        $pesanSukses = 'Import selesai: ' . number_format($berhasilSimpan, 0, ',', '.') . ' Kartu Keluarga berhasil disimpan.';
+        if ($dilewatiGanda > 0) {
+            $pesanSukses .= ' (' . $dilewatiGanda . ' Nomor KK duplikat otomatis dilewati.)';
+        }
+
+        return redirect()->to(site_url('admin/kependudukan/kk'))->with('sukses', $pesanSukses);
     }
 
     /**
@@ -1863,5 +2669,842 @@ class KependudukanController extends BaseController
                 $sektorProfesiMediaAgama
             ),
         ];
+    }
+/**
+     * Mencatat riwayat mutasi otomatis apabila status_dasar diubah langsung dari modul Data Penduduk.
+     */
+    private function catatMutasiOtomatisDariPenduduk($db, array $dataWarga, string $statusLama, string $statusBaru, ?string $tanggalMutasi = null): void
+    {
+        $lama = mb_strtoupper(trim($statusLama), 'UTF-8');
+        $baru = mb_strtoupper(trim($statusBaru), 'UTF-8');
+
+        if ($lama !== 'HIDUP' || ! in_array($baru, ['MATI', 'PINDAH', 'HILANG'], true)) {
+            return;
+        }
+
+        $this->pastikanTabelMutasi($db);
+
+        $tglMutasi = ($tanggalMutasi !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalMutasi))
+            ? $tanggalMutasi
+            : date('Y-m-d');
+
+        $sudahAda = $db->table('mutasi_penduduk')
+            ->where('nik', (string) ($dataWarga['nik'] ?? ''))
+            ->where('jenis_mutasi', $baru)
+            ->where('tanggal_mutasi', $tglMutasi)
+            ->countAllResults();
+
+        if ($sudahAda > 0) {
+            return;
+        }
+
+        $sekarang     = date('Y-m-d H:i:s');
+        $idOperator   = (int) (session()->get('admin_id') ?? 0);
+        $hubunganAsal = trim((string) ($dataWarga['status_hubungan_keluarga'] ?? ''));
+        $nikPengganti = $this->prosesSuksesiKepalaKeluarga($db, $dataWarga, $baru, $sekarang);
+
+        $keteranganTambahan = 'Perubahan status dasar melalui modul Data Penduduk';
+        if ($nikPengganti !== null) {
+            $keteranganTambahan .= ' (Status Kepala Keluarga otomatis dialihkan ke Istri)';
+        }
+
+        $db->table('mutasi_penduduk')->insert([
+            'id_penduduk'          => ! empty($dataWarga['id']) ? (int) $dataWarga['id'] : null,
+            'nik'                  => (string) ($dataWarga['nik'] ?? ''),
+            'nomor_kk'             => (string) ($dataWarga['nomor_kk'] ?? ''),
+            'nama_lengkap'         => (string) ($dataWarga['nama_lengkap'] ?? ''),
+            'jenis_kelamin'        => (string) ($dataWarga['jenis_kelamin'] ?? ''),
+            'id_dusun'             => ! empty($dataWarga['id_dusun']) ? (int) $dataWarga['id_dusun'] : null,
+            'status_hubungan_asal' => $hubunganAsal !== '' ? $hubunganAsal : null,
+            'nik_pengganti_kk'     => $nikPengganti,
+            'jenis_mutasi'         => $baru,
+            'tanggal_mutasi'       => $tglMutasi,
+            'nomor_surat'          => null,
+            'daerah_asal_tujuan'   => null,
+            'alasan_keterangan'    => $keteranganTambahan,
+            'dibuat_oleh'          => $idOperator > 0 ? $idOperator : null,
+            'created_at'           => $sekarang,
+            'updated_at'           => $sekarang,
+        ]);
+    }
+    /**
+     * Memastikan tabel mutasi_penduduk tersedia di database.
+     */
+private function pastikanTabelMutasi($db): void
+    {
+        if (! $db->tableExists('mutasi_penduduk')) {
+            $db->query("
+                CREATE TABLE IF NOT EXISTS `mutasi_penduduk` (
+                    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `id_penduduk` INT UNSIGNED NULL,
+                    `nik` VARCHAR(16) NOT NULL,
+                    `nomor_kk` VARCHAR(16) NOT NULL,
+                    `nama_lengkap` VARCHAR(150) NOT NULL,
+                    `jenis_kelamin` VARCHAR(20) NOT NULL,
+                    `id_dusun` INT UNSIGNED NULL,
+                    `status_hubungan_asal` VARCHAR(50) NULL,
+                    `nik_pengganti_kk` VARCHAR(16) NULL,
+                    `jenis_mutasi` VARCHAR(20) NOT NULL,
+                    `tanggal_mutasi` DATE NOT NULL,
+                    `nomor_surat` VARCHAR(100) NULL,
+                    `daerah_asal_tujuan` VARCHAR(200) NULL,
+                    `alasan_keterangan` TEXT NULL,
+                    `dibuat_oleh` INT UNSIGNED NULL,
+                    `created_at` DATETIME NULL,
+                    `updated_at` DATETIME NULL,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_mutasi_nik` (`nik`),
+                    KEY `idx_mutasi_jenis` (`jenis_mutasi`),
+                    KEY `idx_mutasi_tanggal` (`tanggal_mutasi`),
+                    KEY `idx_mutasi_dusun` (`id_dusun`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+            return;
+        }
+
+        $kolomAda = $db->getFieldNames('mutasi_penduduk');
+        if (! in_array('status_hubungan_asal', $kolomAda, true)) {
+            $db->query("ALTER TABLE `mutasi_penduduk` ADD COLUMN `status_hubungan_asal` VARCHAR(50) NULL AFTER `id_dusun`");
+        }
+        if (! in_array('nik_pengganti_kk', $kolomAda, true)) {
+            $db->query("ALTER TABLE `mutasi_penduduk` ADD COLUMN `nik_pengganti_kk` VARCHAR(16) NULL AFTER `status_hubungan_asal`");
+        }
+    }
+/**
+     * Mengalihkan status Kepala Keluarga ke Istri aktif dalam Nomor KK yang sama saat Kepala Keluarga dimutasi keluar,
+     * serta memperbarui status Kartu Keluarga. Mengembalikan NIK Istri pengganti jika terjadi peralihan.
+     */
+    private function prosesSuksesiKepalaKeluarga($db, array $wargaKeluar, string $jenisMutasi, string $sekarang): ?string
+    {
+        $nomorKk = trim((string) ($wargaKeluar['nomor_kk'] ?? ''));
+        if ($nomorKk === '') {
+            return null;
+        }
+
+        $nikPengganti = null;
+        $hubunganAsal = mb_strtoupper(trim((string) ($wargaKeluar['status_hubungan_keluarga'] ?? '')), 'UTF-8');
+
+        // Jika yang dimutasi keluar adalah Kepala Keluarga, alihkan status Kepala Keluarga ke Istri aktif di KK yang sama
+        if ($hubunganAsal === 'KEPALA KELUARGA') {
+            $istriAktif = $db->table('penduduk')
+                ->where('nomor_kk', $nomorKk)
+                ->where('id !=', (int) ($wargaKeluar['id'] ?? 0))
+                ->where('UPPER(status_dasar)', 'HIDUP')
+                ->where('UPPER(status_hubungan_keluarga)', 'ISTRI')
+                ->orderBy('id', 'ASC')
+                ->get()
+                ->getRowArray();
+
+            if ($istriAktif) {
+                $db->table('penduduk')
+                    ->where('id', (int) $istriAktif['id'])
+                    ->update([
+                        'status_hubungan_keluarga' => 'Kepala Keluarga',
+                        'updated_at'               => $sekarang,
+                    ]);
+
+                $nikPengganti = (string) $istriAktif['nik'];
+
+                $istriSebagaiKk = array_merge($istriAktif, [
+                    'status_hubungan_keluarga' => 'Kepala Keluarga',
+                    'status_dasar'             => 'Hidup',
+                ]);
+                $this->sinkronKartuKeluarga($istriSebagaiKk);
+            }
+        }
+
+        // Perbarui status Kartu Keluarga apabila seluruh anggota KK sudah tidak aktif
+        if ($db->tableExists('kartu_keluarga')) {
+            $sisaAktif = $db->table('penduduk')
+                ->where('nomor_kk', $nomorKk)
+                ->where('UPPER(status_dasar)', 'HIDUP')
+                ->countAllResults();
+
+            $kolomKk = $db->getFieldNames('kartu_keluarga');
+            if ($sisaAktif === 0 && in_array('status_kk', $kolomKk, true)) {
+                $db->table('kartu_keluarga')
+                    ->where('nomor_kk', $nomorKk)
+                    ->update([
+                        'status_kk'  => $jenisMutasi === 'PINDAH' ? 'PINDAH' : 'NONAKTIF',
+                        'updated_at' => $sekarang,
+                    ]);
+            }
+        }
+
+        return $nikPengganti;
+    }
+    /**
+     * Halaman utama Riwayat Mutasi Penduduk beserta statistik, filter lipat, dan pagination.
+     */
+    public function mutasi()
+    {
+        // Ganti baris: if (! punya_akses('penduduk', 'lihat')) {
+        if (! punya_akses('mutasi', 'lihat') && ! punya_akses('penduduk', 'lihat')) {
+            return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses ke modul Mutasi Penduduk.');
+        }
+
+        $db            = \Config\Database::connect();
+        $this->pastikanTabelMutasi($db);
+
+        $terkunciDusun = filter_dusun_aktif();
+        $pilihanLimit  = [10, 30, 100, 500];
+        $perPageReq    = (int) ($this->request->getGet('per_page') ?? 30);
+        $perPage       = in_array($perPageReq, $pilihanLimit, true) ? $perPageReq : 30;
+
+        $hasilQuery     = $this->bangunQueryMutasi();
+        $filter         = $hasilQuery['filter'];
+        $builder        = $hasilQuery['builder'];
+        $halamanSaatIni = max(1, (int) ($this->request->getGet('page_mutasi') ?? 1));
+        $offset         = ($halamanSaatIni - 1) * $perPage;
+
+        $totalBaris   = (clone $builder)->countAllResults(false);
+        $daftarMutasi = $builder
+            ->orderBy('mutasi_penduduk.tanggal_mutasi', 'DESC')
+            ->orderBy('mutasi_penduduk.id', 'DESC')
+            ->limit($perPage, $offset)
+            ->get()
+            ->getResultArray();
+
+        $pager = service('pager');
+        $pager->store('mutasi', $halamanSaatIni, $perPage, $totalBaris);
+
+        // Statistik mutasi tahun berjalan
+        $tahunIni    = date('Y');
+        $statBuilder = $db->table('mutasi_penduduk')->where('YEAR(tanggal_mutasi)', $tahunIni);
+        if ($terkunciDusun) {
+            $statBuilder->where('id_dusun', (int) $terkunciDusun);
+        }
+
+        $stat = [
+            'tahun'  => $tahunIni,
+            'lahir'  => (clone $statBuilder)->where('jenis_mutasi', 'LAHIR')->countAllResults(),
+            'datang' => (clone $statBuilder)->where('jenis_mutasi', 'DATANG')->countAllResults(),
+            'pindah' => (clone $statBuilder)->where('jenis_mutasi', 'PINDAH')->countAllResults(),
+            'mati'   => (clone $statBuilder)->where('jenis_mutasi', 'MATI')->countAllResults(),
+        ];
+
+        $daftarDusun = $db->table('dusun')->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
+
+        return view('admin/kependudukan/mutasi', [
+            'judul_halaman' => 'Mutasi Penduduk',
+            'daftarMutasi'  => $daftarMutasi,
+            'pager'         => $pager,
+            'perPage'       => $perPage,
+            'pilihanLimit'  => $pilihanLimit,
+            'filter'        => $filter,
+            'daftarDusun'   => $daftarDusun,
+            'terkunciDusun' => $terkunciDusun,
+            'statistik'     => $stat,
+        ]);
+    }
+
+    /**
+     * Menyusun query dasar mutasi penduduk sesuai filter aktif tanpa pagination.
+     */
+    private function bangunQueryMutasi(): array
+    {
+        $db            = \Config\Database::connect();
+        $terkunciDusun = filter_dusun_aktif();
+
+        $filter = [
+            'q'            => trim((string) $this->request->getGet('q')),
+            'dusun'        => $terkunciDusun ? (string) $terkunciDusun : trim((string) $this->request->getGet('dusun')),
+            'jenis_mutasi' => strtoupper(trim((string) $this->request->getGet('jenis_mutasi'))),
+            'tgl_dari'     => trim((string) $this->request->getGet('tgl_dari')),
+            'tgl_sampai'   => trim((string) $this->request->getGet('tgl_sampai')),
+        ];
+
+        $builder = $db->table('mutasi_penduduk')
+            ->select('mutasi_penduduk.*, dusun.nama_dusun')
+            ->join('dusun', 'dusun.id = mutasi_penduduk.id_dusun', 'left');
+
+        if ($filter['q'] !== '') {
+            $q = $filter['q'];
+            $builder->groupStart()
+                ->like('mutasi_penduduk.nik', $q)
+                ->orLike('mutasi_penduduk.nomor_kk', $q)
+                ->orLike('mutasi_penduduk.nama_lengkap', $q)
+                ->orLike('mutasi_penduduk.nomor_surat', $q)
+                ->orLike('mutasi_penduduk.daerah_asal_tujuan', $q)
+                ->groupEnd();
+        }
+
+        if ($filter['dusun'] !== '') {
+            $builder->where('mutasi_penduduk.id_dusun', (int) $filter['dusun']);
+        }
+
+        if ($filter['jenis_mutasi'] !== '') {
+            $builder->where('mutasi_penduduk.jenis_mutasi', $filter['jenis_mutasi']);
+        }
+
+        if ($filter['tgl_dari'] !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filter['tgl_dari'])) {
+            $builder->where('mutasi_penduduk.tanggal_mutasi >=', $filter['tgl_dari']);
+        }
+
+        if ($filter['tgl_sampai'] !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $filter['tgl_sampai'])) {
+            $builder->where('mutasi_penduduk.tanggal_mutasi <=', $filter['tgl_sampai']);
+        }
+
+        return [
+            'builder' => $builder,
+            'filter'  => $filter,
+        ];
+    }
+
+    /**
+     * Endpoint AJAX pencarian cepat penduduk aktif untuk pencatatan mutasi keluar/meninggal/hilang.
+     */
+    public function cariWargaMutasi()
+    {
+        // Ganti baris: if (! punya_akses('penduduk', 'lihat')) {
+        if (! punya_akses('mutasi', 'lihat') && ! punya_akses('penduduk', 'lihat')) {
+            return $this->response->setJSON(['hasil' => []]);
+        }
+
+        $q             = trim((string) $this->request->getGet('q'));
+        $terkunciDusun = filter_dusun_aktif();
+
+        if (mb_strlen($q, 'UTF-8') < 2) {
+            return $this->response->setJSON(['hasil' => []]);
+        }
+
+        $db      = \Config\Database::connect();
+        $builder = $db->table('penduduk')
+            ->select('penduduk.id, penduduk.nik, penduduk.nomor_kk, penduduk.nama_lengkap, penduduk.jenis_kelamin, penduduk.tempat_lahir, penduduk.tanggal_lahir, penduduk.id_dusun, penduduk.alamat_sekarang, dusun.nama_dusun')
+            ->join('dusun', 'dusun.id = penduduk.id_dusun', 'left')
+            ->where('UPPER(penduduk.status_dasar)', 'HIDUP')
+            ->groupStart()
+                ->like('penduduk.nik', $q)
+                ->orLike('penduduk.nomor_kk', $q)
+                ->orLike('penduduk.nama_lengkap', $q)
+            ->groupEnd();
+
+        if ($terkunciDusun) {
+            $builder->where('penduduk.id_dusun', (int) $terkunciDusun);
+        }
+
+        $hasil = $builder->orderBy('penduduk.nama_lengkap', 'ASC')->limit(15)->get()->getResultArray();
+
+        return $this->response->setJSON(['hasil' => $hasil]);
+    }
+
+    /**
+     * Halaman form pencatatan peristiwa mutasi penduduk.
+     */
+    public function tambahMutasi()
+    {
+        // Ganti baris: if (! punya_akses('penduduk', 'tambah')) {
+        if (! punya_akses('mutasi', 'tambah') && ! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Anda tidak memiliki hak akses mencatat mutasi penduduk.');
+        }
+
+        $db            = \Config\Database::connect();
+        $this->pastikanTabelMutasi($db);
+
+        $daftarDusun   = $db->table('dusun')->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
+        $terkunciDusun = filter_dusun_aktif();
+
+        return view('admin/kependudukan/form_mutasi', [
+            'judul_halaman' => 'Catat Peristiwa Mutasi Penduduk',
+            'daftarDusun'   => $daftarDusun,
+            'terkunciDusun' => $terkunciDusun,
+            'referensi'     => $this->ambilReferensiDukcapil(),
+        ]);
+    }
+
+/**
+     * Menyimpan peristiwa mutasi dan menyinkronkan status pada tabel penduduk & kartu_keluarga.
+     */
+    public function simpanMutasi()
+    {
+        if (! punya_akses('mutasi', 'tambah') && ! punya_akses('penduduk', 'tambah')) {
+            return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Anda tidak memiliki hak akses menyimpan mutasi penduduk.');
+        }
+
+        $db            = \Config\Database::connect();
+        $this->pastikanTabelMutasi($db);
+
+        $excel         = new ExcelPendudukService();
+        $terkunciDusun = filter_dusun_aktif();
+        $jenisMutasi   = strtoupper(trim((string) $this->request->getPost('jenis_mutasi')));
+
+        if (! in_array($jenisMutasi, ['LAHIR', 'DATANG', 'PINDAH', 'MATI', 'HILANG'], true)) {
+            return redirect()->back()->withInput()->with('error', 'Jenis peristiwa mutasi tidak valid.');
+        }
+
+        $tglMutasiDb = $this->konversiTanggalFormKeDb((string) $this->request->getPost('tanggal_mutasi'));
+        if ($tglMutasiDb === null) {
+            return redirect()->back()->withInput()->with('error', 'Format Tanggal Peristiwa Mutasi wajib dd/mm/yyyy yang valid.');
+        }
+
+        $nomorSurat   = strtoupper(trim((string) $this->request->getPost('nomor_surat')));
+        $daerahAsal   = $excel->formatTitleCase((string) $this->request->getPost('daerah_asal_tujuan'));
+        $keterangan   = trim((string) $this->request->getPost('alasan_keterangan'));
+        $sekarang     = date('Y-m-d H:i:s');
+        $idOperator   = (int) (session()->get('admin_id') ?? 0);
+
+        $db->transBegin();
+
+        try {
+            if (in_array($jenisMutasi, ['PINDAH', 'MATI', 'HILANG'], true)) {
+                $nik = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nik_terdaftar'));
+                if (! preg_match('/^\d{16}$/', $nik)) {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'Pilih penduduk dengan NIK 16 digit yang valid terlebih dahulu.');
+                }
+
+                $warga = $db->table('penduduk')->where('nik', $nik)->get()->getRowArray();
+                if (! $warga || ($terkunciDusun && (int) $warga['id_dusun'] !== (int) $terkunciDusun)) {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'Data penduduk tidak ditemukan atau berada di luar wilayah tugas Anda.');
+                }
+
+                if (mb_strtoupper((string) $warga['status_dasar'], 'UTF-8') !== 'HIDUP') {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'Penduduk tersebut sudah berstatus ' . $warga['status_dasar'] . '.');
+                }
+
+                $statusDasarBaru = match ($jenisMutasi) {
+                    'PINDAH' => 'Pindah',
+                    'MATI'   => 'Mati',
+                    default  => 'Hilang',
+                };
+
+                $db->table('penduduk')->where('id', (int) $warga['id'])->update([
+                    'status_dasar' => $statusDasarBaru,
+                    'updated_at'   => $sekarang,
+                ]);
+
+                $hubunganAsal = trim((string) ($warga['status_hubungan_keluarga'] ?? ''));
+                $nikPengganti = $this->prosesSuksesiKepalaKeluarga($db, $warga, $jenisMutasi, $sekarang);
+
+                $ketFinal = $keterangan;
+                if ($nikPengganti !== null) {
+                    $catatanSuksesi = 'Status Kepala Keluarga otomatis dialihkan ke Istri';
+                    $ketFinal = $ketFinal !== '' ? $ketFinal . ' (' . $catatanSuksesi . ')' : $catatanSuksesi;
+                }
+
+                $db->table('mutasi_penduduk')->insert([
+                    'id_penduduk'          => (int) $warga['id'],
+                    'nik'                  => $warga['nik'],
+                    'nomor_kk'             => $warga['nomor_kk'],
+                    'nama_lengkap'         => $warga['nama_lengkap'],
+                    'jenis_kelamin'        => $warga['jenis_kelamin'],
+                    'id_dusun'             => $warga['id_dusun'],
+                    'status_hubungan_asal' => $hubunganAsal !== '' ? $hubunganAsal : null,
+                    'nik_pengganti_kk'     => $nikPengganti,
+                    'jenis_mutasi'         => $jenisMutasi,
+                    'tanggal_mutasi'       => $tglMutasiDb,
+                    'nomor_surat'          => $nomorSurat !== '' ? $nomorSurat : null,
+                    'daerah_asal_tujuan'   => $daerahAsal !== '' ? $daerahAsal : null,
+                    'alasan_keterangan'    => $ketFinal !== '' ? $ketFinal : null,
+                    'dibuat_oleh'          => $idOperator > 0 ? $idOperator : null,
+                    'created_at'           => $sekarang,
+                    'updated_at'           => $sekarang,
+                ]);
+            } else {
+                // Mutasi Masuk: LAHIR atau DATANG
+                $nik     = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nik_baru'));
+                $nomorKk = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nomor_kk_baru'));
+
+                if (! preg_match('/^\d{16}$/', $nik) || ! preg_match('/^\d{16}$/', $nomorKk)) {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'NIK dan Nomor Kartu Keluarga wajib tepat 16 digit angka.');
+                }
+
+                $duplikat = $db->table('penduduk')->where('nik', $nik)->get()->getRowArray();
+                if ($duplikat) {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'NIK ' . $nik . ' sudah terdaftar atas nama ' . $duplikat['nama_lengkap'] . '.');
+                }
+
+                $tglLahirRaw = trim((string) $this->request->getPost('tanggal_lahir'));
+                $tglLahirDb  = $jenisMutasi === 'LAHIR' && $tglLahirRaw === ''
+                    ? $tglMutasiDb
+                    : $this->konversiTanggalFormKeDb($tglLahirRaw);
+
+                if ($tglLahirDb === null) {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'Format Tanggal Lahir wajib dd/mm/yyyy yang valid.');
+                }
+
+                $idDusun   = $terkunciDusun ? (int) $terkunciDusun : (int) $this->request->getPost('id_dusun');
+                $dusunRow  = $db->table('dusun')->where('id', $idDusun)->get()->getRowArray();
+                $alamatRaw = trim((string) $this->request->getPost('alamat_sekarang'));
+                $alamat    = $alamatRaw !== '' ? $excel->formatTitleCase($alamatRaw) : ($dusunRow['nama_dusun'] ?? '');
+
+                $namaLengkap = $excel->formatNamaGelar((string) $this->request->getPost('nama_lengkap'));
+                $jk          = trim((string) $this->request->getPost('jenis_kelamin'));
+                $tmpLahir    = $excel->formatTitleCase((string) $this->request->getPost('tempat_lahir'));
+                $namaAyah    = $excel->formatNamaGelar((string) $this->request->getPost('nama_ayah'));
+                $namaIbu     = $excel->formatNamaGelar((string) $this->request->getPost('nama_ibu'));
+                $hubKeluarga = $jenisMutasi === 'LAHIR' ? 'Anak' : trim((string) ($this->request->getPost('status_hubungan_keluarga') ?: 'Kepala Keluarga'));
+
+                if ($namaLengkap === '' || $jk === '' || $tmpLahir === '' || $namaAyah === '' || $namaIbu === '' || $idDusun <= 0) {
+                    $db->transRollback();
+                    return redirect()->back()->withInput()->with('error', 'Lengkapi seluruh biodata wajib (Nama, Jenis Kelamin, Tempat Lahir, Dusun, Nama Ayah, dan Nama Ibu).');
+                }
+
+                $dataPendudukBaru = [
+                    'nik'                      => $nik,
+                    'nomor_kk'                 => $nomorKk,
+                    'nama_lengkap'             => $namaLengkap,
+                    'jenis_kelamin'            => $jk,
+                    'tempat_lahir'             => $tmpLahir,
+                    'tanggal_lahir'            => $tglLahirDb,
+                    'golongan_darah'           => trim((string) ($this->request->getPost('golongan_darah') ?: 'Tidak Tahu')),
+                    'agama'                    => trim((string) ($this->request->getPost('agama') ?: 'Islam')),
+                    'pendidikan_kk'            => $jenisMutasi === 'LAHIR' ? 'Tidak/Belum Sekolah' : trim((string) ($this->request->getPost('pendidikan_kk') ?: 'SLTA/Sederajat')),
+                    'jenis_pekerjaan'          => $jenisMutasi === 'LAHIR' ? 'Belum/Tidak Bekerja' : trim((string) ($this->request->getPost('jenis_pekerjaan') ?: 'Belum/Tidak Bekerja')),
+                    'status_perkawinan'        => $jenisMutasi === 'LAHIR' ? 'Belum Kawin' : trim((string) ($this->request->getPost('status_perkawinan') ?: 'Belum Kawin')),
+                    'status_hubungan_keluarga' => $hubKeluarga,
+                    'kewarganegaraan'          => 'WNI',
+                    'nama_ayah'                => $namaAyah,
+                    'nama_ibu'                 => $namaIbu,
+                    'id_dusun'                 => $idDusun,
+                    'alamat_sekarang'          => $alamat,
+                    'status_dasar'             => 'Hidup',
+                    'created_at'               => $sekarang,
+                    'updated_at'               => $sekarang,
+                ];
+
+                $kolomPenduduk = $db->getFieldNames('penduduk');
+                $db->table('penduduk')->insert(array_intersect_key($dataPendudukBaru, array_flip($kolomPenduduk)));
+                $idPendudukBaru = (int) $db->insertID();
+
+                $this->sinkronKartuKeluarga($dataPendudukBaru);
+
+                $db->table('mutasi_penduduk')->insert([
+                    'id_penduduk'          => $idPendudukBaru > 0 ? $idPendudukBaru : null,
+                    'nik'                  => $nik,
+                    'nomor_kk'             => $nomorKk,
+                    'nama_lengkap'         => $namaLengkap,
+                    'jenis_kelamin'        => $jk,
+                    'id_dusun'             => $idDusun,
+                    'status_hubungan_asal' => $hubKeluarga,
+                    'nik_pengganti_kk'     => null,
+                    'jenis_mutasi'         => $jenisMutasi,
+                    'tanggal_mutasi'       => $tglMutasiDb,
+                    'nomor_surat'          => $nomorSurat !== '' ? $nomorSurat : null,
+                    'daerah_asal_tujuan'   => $daerahAsal !== '' ? $daerahAsal : null,
+                    'alasan_keterangan'    => $keterangan !== '' ? $keterangan : null,
+                    'dibuat_oleh'          => $idOperator > 0 ? $idOperator : null,
+                    'created_at'           => $sekarang,
+                    'updated_at'           => $sekarang,
+                ]);
+            }
+
+            if ($db->transStatus() === false) {
+                $db->transRollback();
+                return redirect()->back()->withInput()->with('error', 'Gagal menyimpan transaksi mutasi penduduk.');
+            }
+
+            $db->transCommit();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            return redirect()->back()->withInput()->with('error', 'Terjadi kesalahan sistem: ' . $e->getMessage());
+        }
+
+        return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('sukses', 'Peristiwa mutasi (' . $jenisMutasi . ') berhasil dicatat dan disinkronkan ke Buku Induk Penduduk.');
+    }
+/**
+     * Memulihkan data penduduk dari kesalahan pencatatan mutasi secara utuh,
+     * serta mengembalikan susunan Kepala Keluarga dan Istri di dalam Nomor KK yang sama.
+     */
+    public function pulihkanMutasi(int $id)
+    {
+        if (! punya_akses('mutasi', 'ubah') && ! punya_akses('mutasi', 'hapus') && ! punya_akses('penduduk', 'ubah')) {
+            return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Anda tidak memiliki hak akses memulihkan data mutasi penduduk.');
+        }
+
+        $db            = \Config\Database::connect();
+        $this->pastikanTabelMutasi($db);
+        $terkunciDusun = filter_dusun_aktif();
+
+        $mutasi = $db->table('mutasi_penduduk')->where('id', $id)->get()->getRowArray();
+        if (! $mutasi || ($terkunciDusun && (int) ($mutasi['id_dusun'] ?? 0) !== (int) $terkunciDusun)) {
+            return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Catatan mutasi tidak ditemukan atau berada di luar wilayah tugas Anda.');
+        }
+
+        $jenisMutasi = strtoupper(trim((string) ($mutasi['jenis_mutasi'] ?? '')));
+        $sekarang    = date('Y-m-d H:i:s');
+        $pesanSukses = 'Data penduduk atas nama ' . $mutasi['nama_lengkap'] . ' berhasil dipulihkan secara utuh.';
+
+        $db->transBegin();
+
+        try {
+            $warga = null;
+            if (! empty($mutasi['id_penduduk'])) {
+                $warga = $db->table('penduduk')->where('id', (int) $mutasi['id_penduduk'])->get()->getRowArray();
+            }
+            if (! $warga && ! empty($mutasi['nik'])) {
+                $warga = $db->table('penduduk')->where('nik', (string) $mutasi['nik'])->get()->getRowArray();
+            }
+
+            if (in_array($jenisMutasi, ['MATI', 'PINDAH', 'HILANG'], true)) {
+                if (! $warga) {
+                    $db->transRollback();
+                    return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Data induk penduduk tidak ditemukan di database sehingga tidak dapat dipulihkan.');
+                }
+
+                $nomorKk      = trim((string) ($warga['nomor_kk'] ?? $mutasi['nomor_kk'] ?? ''));
+                $hubunganAsal = trim((string) ($mutasi['status_hubungan_asal'] ?? $warga['status_hubungan_keluarga'] ?? ''));
+                $adalahKkAsal = mb_strtoupper($hubunganAsal, 'UTF-8') === 'KEPALA KELUARGA';
+
+                $updateWarga = [
+                    'status_dasar' => 'Hidup',
+                    'updated_at'   => $sekarang,
+                ];
+                if ($adalahKkAsal) {
+                    $updateWarga['status_hubungan_keluarga'] = 'Kepala Keluarga';
+                }
+
+                $db->table('penduduk')
+                    ->where('id', (int) $warga['id'])
+                    ->update($updateWarga);
+
+                // Jika yang dipulihkan adalah Kepala Keluarga, kembalikan status Istri yang sempat menggantikan
+                if ($adalahKkAsal && $nomorKk !== '') {
+                    $istriPengganti = null;
+                    $nikPengganti   = trim((string) ($mutasi['nik_pengganti_kk'] ?? ''));
+
+                    if ($nikPengganti !== '') {
+                        $istriPengganti = $db->table('penduduk')
+                            ->where('nomor_kk', $nomorKk)
+                            ->where('nik', $nikPengganti)
+                            ->where('id !=', (int) $warga['id'])
+                            ->get()
+                            ->getRowArray();
+                    }
+
+                    // Cadangan apabila mutasi dicatat sebelum kolom nik_pengganti_kk tersedia
+                    if (! $istriPengganti) {
+                        $istriPengganti = $db->table('penduduk')
+                            ->where('nomor_kk', $nomorKk)
+                            ->where('id !=', (int) $warga['id'])
+                            ->where('UPPER(status_dasar)', 'HIDUP')
+                            ->where('UPPER(status_hubungan_keluarga)', 'KEPALA KELUARGA')
+                            ->where('UPPER(jenis_kelamin)', 'PEREMPUAN')
+                            ->orderBy('id', 'ASC')
+                            ->get()
+                            ->getRowArray();
+                    }
+
+                    if ($istriPengganti) {
+                        $db->table('penduduk')
+                            ->where('id', (int) $istriPengganti['id'])
+                            ->update([
+                                'status_hubungan_keluarga' => 'Istri',
+                                'updated_at'               => $sekarang,
+                            ]);
+
+                        $pesanSukses = 'Data ' . $warga['nama_lengkap'] . ' berhasil dipulihkan kembali sebagai Kepala Keluarga, dan status ' . $istriPengganti['nama_lengkap'] . ' dikembalikan menjadi Istri.';
+                    }
+                }
+
+                // Aktifkan dan sinkronkan kembali Kartu Keluarga terkait
+                if ($nomorKk !== '' && $db->tableExists('kartu_keluarga')) {
+                    $kolomKk = $db->getFieldNames('kartu_keluarga');
+                    if (in_array('status_kk', $kolomKk, true)) {
+                        $db->table('kartu_keluarga')
+                            ->where('nomor_kk', $nomorKk)
+                            ->update([
+                                'status_kk'  => 'AKTIF',
+                                'updated_at' => $sekarang,
+                            ]);
+                    }
+
+                    $wargaTerpulihkan = array_merge($warga, $updateWarga);
+                    if ($adalahKkAsal) {
+                        $this->sinkronKartuKeluarga($wargaTerpulihkan);
+                    } else {
+                        $kkAktif = $db->table('penduduk')
+                            ->where('nomor_kk', $nomorKk)
+                            ->where('UPPER(status_dasar)', 'HIDUP')
+                            ->where('UPPER(status_hubungan_keluarga)', 'KEPALA KELUARGA')
+                            ->get()
+                            ->getRowArray();
+                        $this->sinkronKartuKeluarga($kkAktif ?: $wargaTerpulihkan);
+                    }
+                }
+            } elseif (in_array($jenisMutasi, ['LAHIR', 'DATANG'], true) && $warga) {
+                // Pembatalan mutasi masuk yang keliru diinput
+                $mutasiLain = $db->table('mutasi_penduduk')
+                    ->where('nik', (string) $warga['nik'])
+                    ->where('id !=', $id)
+                    ->countAllResults();
+
+                if ($mutasiLain > 0) {
+                    $db->transRollback();
+                    return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Tidak dapat membatalkan mutasi masuk karena penduduk ini sudah memiliki riwayat mutasi lanjutan.');
+                }
+
+                $nomorKk = trim((string) ($warga['nomor_kk'] ?? ''));
+                $db->table('penduduk')->where('id', (int) $warga['id'])->delete();
+
+                if ($nomorKk !== '' && $db->tableExists('kartu_keluarga')) {
+                    $sisaAnggota = $db->table('penduduk')->where('nomor_kk', $nomorKk)->countAllResults();
+                    if ($sisaAnggota === 0) {
+                        $db->table('kartu_keluarga')->where('nomor_kk', $nomorKk)->delete();
+                    }
+                }
+
+                $pesanSukses = 'Pencatatan mutasi masuk (' . $jenisMutasi . ') atas nama ' . $mutasi['nama_lengkap'] . ' berhasil dibatalkan.';
+            }
+
+            // Hapus catatan mutasi yang telah dipulihkan agar Buku Mutasi bersih
+            $db->table('mutasi_penduduk')->where('id', $id)->delete();
+
+            if ($db->transStatus() === false) {
+                $db->transRollback();
+                return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Gagal memulihkan data mutasi penduduk.');
+            }
+
+            $db->transCommit();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('error', 'Terjadi kesalahan saat pemulihan: ' . $e->getMessage());
+        }
+
+        return redirect()->to(site_url('admin/kependudukan/mutasi'))->with('sukses', $pesanSukses);
+    }
+    /**
+     * Export Excel (.xlsx asli) Riwayat Mutasi Penduduk tanpa terpengaruh pagination.
+     */
+    public function eksporExcelMutasi()
+    {
+        // Ganti baris: if (! punya_akses('penduduk', 'lihat')) {
+        if (! punya_akses('mutasi', 'lihat') && ! punya_akses('penduduk', 'lihat')) {
+            return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses mengekspor data mutasi penduduk.');
+        }
+
+        $db = \Config\Database::connect();
+        $this->pastikanTabelMutasi($db);
+
+        $hasilQuery   = $this->bangunQueryMutasi();
+        $daftarMutasi = $hasilQuery['builder']
+            ->orderBy('mutasi_penduduk.tanggal_mutasi', 'DESC')
+            ->orderBy('mutasi_penduduk.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        $header = [
+            'No',
+            'Tanggal Mutasi',
+            'Jenis Peristiwa',
+            'NIK',
+            'Nomor KK',
+            'Nama Lengkap',
+            'Jenis Kelamin',
+            'Wilayah Dusun',
+            'Nomor Surat / Akta',
+            'Daerah Asal / Tujuan',
+            'Keterangan',
+        ];
+
+        $baris = [];
+        foreach ($daftarMutasi as $idx => $m) {
+            $baris[] = [
+                $idx + 1,
+                ! empty($m['tanggal_mutasi']) ? date('d/m/Y', strtotime($m['tanggal_mutasi'])) : '-',
+                (string) ($m['jenis_mutasi'] ?? ''),
+                (string) ($m['nik'] ?? ''),
+                (string) ($m['nomor_kk'] ?? ''),
+                (string) ($m['nama_lengkap'] ?? ''),
+                (string) ($m['jenis_kelamin'] ?? ''),
+                (string) ($m['nama_dusun'] ?? '-'),
+                (string) ($m['nomor_surat'] ?? '-'),
+                (string) ($m['daerah_asal_tujuan'] ?? '-'),
+                (string) ($m['alasan_keterangan'] ?? '-'),
+            ];
+        }
+
+        $sebutanDesa = pengaturan_desa('sebutan_desa', 'Desa');
+        $namaDesa    = pengaturan_desa('nama_desa', '');
+        $excel       = new ExcelPendudukService();
+
+        $binaryXlsx = $excel->buatBinaryXlsx([
+            [
+                'nama'     => 'Mutasi_Penduduk',
+                'judul'    => 'BUKU MUTASI PENDUDUK ' . mb_strtoupper($sebutanDesa . ' ' . $namaDesa, 'UTF-8'),
+                'subjudul' => 'Total Catatan: ' . count($daftarMutasi) . ' Peristiwa | Diekspor: ' . date('d/m/Y H:i') . ' WIB',
+                'header'   => $header,
+                'baris'    => $baris,
+            ],
+        ]);
+
+        $namaFile = 'Mutasi_Penduduk_' . preg_replace('/[^A-Za-z0-9_]/', '_', $namaDesa) . '_' . date('Ymd_His') . '.xlsx';
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $namaFile . '"')
+            ->setHeader('Content-Length', (string) strlen($binaryXlsx))
+            ->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->setBody($binaryXlsx);
+    }
+
+    /**
+     * Halaman cetak Buku Mutasi Penduduk resmi dengan kop surat.
+     */
+    public function cetakMutasi()
+    {
+        // Ganti baris: if (! punya_akses('penduduk', 'lihat')) {
+        if (! punya_akses('mutasi', 'lihat') && ! punya_akses('penduduk', 'lihat')) {
+            return redirect()->to(site_url('admin/dashboard'))->with('error', 'Anda tidak memiliki hak akses mencetak Buku Mutasi Penduduk.');
+        }
+
+        $db = \Config\Database::connect();
+        $this->pastikanTabelMutasi($db);
+
+        $hasilQuery   = $this->bangunQueryMutasi();
+        $filter       = $hasilQuery['filter'];
+        $daftarMutasi = $hasilQuery['builder']
+            ->orderBy('mutasi_penduduk.tanggal_mutasi', 'ASC')
+            ->orderBy('mutasi_penduduk.id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $ketBagian = [];
+        if ($filter['dusun'] !== '') {
+            $d = $db->table('dusun')->where('id', (int) $filter['dusun'])->get()->getRowArray();
+            if ($d) {
+                $ketBagian[] = 'Wilayah Dusun: ' . $d['nama_dusun'];
+            }
+        }
+        if ($filter['jenis_mutasi'] !== '') {
+            $ketBagian[] = 'Jenis Mutasi: ' . $filter['jenis_mutasi'];
+        }
+        if ($filter['tgl_dari'] !== '' || $filter['tgl_sampai'] !== '') {
+            $dariTeks   = $filter['tgl_dari'] !== '' ? date('d/m/Y', strtotime($filter['tgl_dari'])) : 'Awal';
+            $sampaiTeks = $filter['tgl_sampai'] !== '' ? date('d/m/Y', strtotime($filter['tgl_sampai'])) : 'Sekarang';
+            $ketBagian[] = 'Periode: ' . $dariTeks . ' s/d ' . $sampaiTeks;
+        }
+        if ($filter['q'] !== '') {
+            $ketBagian[] = 'Kata Kunci: "' . $filter['q'] . '"';
+        }
+
+        $profilDesa = [
+            'sebutan_kabupaten'   => pengaturan_desa('sebutan_kabupaten', 'Kabupaten'),
+            'nama_kabupaten'      => pengaturan_desa('nama_kabupaten', 'Aceh Timur'),
+            'sebutan_kecamatan'   => pengaturan_desa('sebutan_kecamatan', 'Kecamatan'),
+            'nama_kecamatan'      => pengaturan_desa('nama_kecamatan', ''),
+            'sebutan_desa'        => pengaturan_desa('sebutan_desa', 'Gampong'),
+            'nama_desa'           => pengaturan_desa('nama_desa', ''),
+            'alamat_kantor'       => pengaturan_desa('alamat_kantor', ''),
+            'kode_pos'            => pengaturan_desa('kode_pos', ''),
+            'email_desa'          => pengaturan_desa('email_desa', ''),
+            'telepon_desa'        => pengaturan_desa('telepon_desa', ''),
+            'logo_desa'           => pengaturan_desa('logo_desa', '') ?: pengaturan_desa('logo', ''),
+            'sebutan_kepala_desa' => pengaturan_desa('sebutan_kepala_desa', 'Keuchik'),
+            'nama_kepala_desa'    => pengaturan_desa('nama_kepala_desa', ''),
+            'nip_kepala_desa'     => pengaturan_desa('nip_kepala_desa', ''),
+        ];
+
+        return view('admin/kependudukan/cetak_mutasi', [
+            'judul_halaman'    => 'Cetak Buku Mutasi Penduduk',
+            'daftarMutasi'     => $daftarMutasi,
+            'keteranganFilter' => ! empty($ketBagian) ? implode(' | ', $ketBagian) : 'Seluruh Catatan Mutasi Penduduk',
+            'profilDesa'       => $profilDesa,
+        ]);
     }
 }

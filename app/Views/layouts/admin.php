@@ -231,7 +231,7 @@ $inisialLogin    = strtoupper(
                 <?php endif; ?>
 
                 <?php if (punya_akses('mutasi', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Mutasi Penduduk untuk kelahiran, kematian, pindah, datang, dan pemulihan data akan dibangun pada tahap berikutnya." class="sidebar-link">
+                    <a href="<?= site_url('admin/kependudukan/mutasi') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/kependudukan/mutasi') ? 'aktif' : '' ?>">
                         <span data-ikon="mutasi"></span>
                         <span>Mutasi Penduduk</span>
                     </a>
@@ -333,7 +333,7 @@ $inisialLogin    = strtoupper(
                 <div class="sidebar-grup-judul">Pemerintahan &amp; Akun</div>
 
                 <?php if (punya_akses('pengaturan_desa', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Pengaturan Desa bertab untuk identitas wilayah, kode Kemendagri, sebutan wilayah, logo kabupaten, logo desa opsional, logo TPG, dan favicon akan dibangun pada tahap pengaturan." class="sidebar-link">
+                    <a href="<?= site_url('admin/pengaturan-desa') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/pengaturan-desa') ? 'aktif' : '' ?>">
                         <span data-ikon="pengaturan"></span>
                         <span>Pengaturan <?= esc($sebutanDesa) ?></span>
                     </a>
