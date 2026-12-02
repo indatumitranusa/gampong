@@ -89,6 +89,16 @@ if (! function_exists('daftar_modul_otoritas')) {
                     'pengaturan' => 'Pengaturan Surat & Kop',
                 ],
             ],
+            'buku_administrasi' => [
+                'grup' => 'Pelayanan & Program',
+                'nama' => 'Buku Administrasi ' . $sebutanDesa,
+                'aksi' => [
+                    'lihat'  => 'Lihat Buku Administrasi',
+                    'tambah' => 'Tambah Catatan Buku',
+                    'ubah'   => 'Ubah Catatan Buku',
+                    'hapus'  => 'Hapus Catatan Buku',
+                ],
+            ],
             'bansos' => [
                 'grup' => 'Pelayanan & Program',
                 'nama' => 'Bantuan Sosial (Bansos)',
@@ -134,6 +144,16 @@ if (! function_exists('daftar_modul_otoritas')) {
                 'aksi' => [
                     'lihat' => 'Lihat Profil Wilayah',
                     'ubah'  => 'Ubah Identitas & Logo',
+                ],
+            ],
+            'pengaturan_wilayah' => [
+                'grup' => 'Pemerintahan & Akun',
+                'nama' => 'Pengaturan Wilayah',
+                'aksi' => [
+                    'lihat'  => 'Lihat Data Wilayah',
+                    'tambah' => 'Tambah Wilayah / Dusun',
+                    'ubah'   => 'Ubah Data Wilayah',
+                    'hapus'  => 'Hapus Data Wilayah',
                 ],
             ],
             'perangkat_desa' => [
