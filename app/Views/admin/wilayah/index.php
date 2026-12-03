@@ -1,20 +1,26 @@
 <?= $this->extend('layouts/admin') ?>
 
 <?= $this->section('konten') ?>
+<?php
+$sebutan = esc($sebutanKadus ?? 'Kepala Dusun');
+?>
 <div class="flex-antara" style="margin-bottom: 18px;">
     <div>
         <h2 style="font-size: 1.2rem; font-weight: 700; color: var(--warna-teks);"><?= esc($judul_halaman) ?></h2>
         <p style="font-size: 0.85rem; color: var(--warna-redup); margin-top: 2px;">
-            Pembagian wilayah dusun, penetapan kepala dusun, serta rekapitulasi jumlah kepala keluarga dan penduduk
+            Pembagian wilayah dusun, penetapan <?= esc(mb_strtolower($sebutanKadus ?? 'Kepala Dusun', 'UTF-8')) ?>, serta rekapitulasi jumlah kepala keluarga dan penduduk
         </p>
     </div>
-    <?php if (! empty($bolehKelola)): ?>
-        <div class="grup-tombol">
+    <div class="grup-tombol">
+        <a href="<?= site_url('admin/wilayah/kepala-wilayah') ?>" class="tombol tombol-garis">
+            SK &amp; <?= $sebutan ?>
+        </a>
+        <?php if (! empty($bolehKelola)): ?>
             <a href="<?= site_url('admin/wilayah/tambah') ?>" class="tombol tombol-utama">
                 + Tambah Dusun
             </a>
-        </div>
-    <?php endif; ?>
+        <?php endif; ?>
+    </div>
 </div>
 
 <div class="grid-4" style="margin-bottom: 18px;">
@@ -79,7 +85,7 @@
                 type="text"
                 name="q"
                 value="<?= esc($q ?? '') ?>"
-                placeholder="Cari dusun, kode, atau kepala dusun..."
+                placeholder="Cari dusun, kode, atau <?= esc(mb_strtolower($sebutanKadus ?? 'Kepala Dusun', 'UTF-8')) ?>..."
                 class="form-kontrol"
                 data-no-format
                 autocomplete="off"
@@ -99,7 +105,7 @@
                     <th style="width: 48px;">No</th>
                     <th style="width: 110px;">Kode</th>
                     <th>Nama Dusun &amp; Cakupan Wilayah</th>
-                    <th>Kepala Dusun</th>
+                    <th><?= $sebutan ?></th>
                     <th>Statistik Penduduk</th>
                     <th style="width: 105px;">Status</th>
                     <?php if (! empty($bolehKelola)): ?>

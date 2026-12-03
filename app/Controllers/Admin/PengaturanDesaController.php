@@ -18,6 +18,7 @@ class PengaturanDesaController extends BaseController
         'nama_kecamatan',
         'sebutan_desa',
         'nama_desa',
+        'klasifikasi_desa',
         'sebutan_dusun',
         'alamat_kantor',
         'kode_pos',
@@ -70,6 +71,7 @@ class PengaturanDesaController extends BaseController
             'nama_kecamatan'          => 'VARCHAR(100) NULL',
             'sebutan_desa'            => 'VARCHAR(50) NULL',
             'nama_desa'               => 'VARCHAR(100) NULL',
+            'klasifikasi_desa'        => "VARCHAR(30) NULL DEFAULT 'swakarya'",
             'sebutan_dusun'           => 'VARCHAR(50) NULL',
             'alamat_kantor'           => 'TEXT NULL',
             'kode_pos'                => 'VARCHAR(10) NULL',
@@ -111,6 +113,7 @@ class PengaturanDesaController extends BaseController
             'nama_kecamatan'          => '',
             'sebutan_desa'            => 'Gampong',
             'nama_desa'               => '',
+            'klasifikasi_desa'        => 'swakarya',
             'sebutan_dusun'           => 'Dusun',
             'alamat_kantor'           => '',
             'kode_pos'                => '',
@@ -158,6 +161,10 @@ class PengaturanDesaController extends BaseController
                     $dataDefault['website_desa'] = (string) ($barisTunggal['website'] ?? '');
                 }
             }
+        }
+
+        if (! in_array($dataDefault['klasifikasi_desa'], ['swadaya', 'swakarya', 'swasembada'], true)) {
+            $dataDefault['klasifikasi_desa'] = 'swakarya';
         }
 
         return $dataDefault;
@@ -390,6 +397,11 @@ class PengaturanDesaController extends BaseController
                 ->with('error', 'Format alamat email resmi tidak valid.');
         }
 
+        $klasifikasiIn   = strtolower(trim((string) $this->request->getPost('klasifikasi_desa')));
+        $klasifikasiDesa = in_array($klasifikasiIn, ['swadaya', 'swakarya', 'swasembada'], true)
+            ? $klasifikasiIn
+            : ($pengaturanLama['klasifikasi_desa'] ?: 'swakarya');
+
         $dataSimpan = [
             'kode_wilayah_kemendagri' => $kodeKemendagri,
             'provinsi'                => trim((string) $this->request->getPost('provinsi')),
@@ -399,6 +411,7 @@ class PengaturanDesaController extends BaseController
             'nama_kecamatan'          => trim((string) $this->request->getPost('nama_kecamatan')),
             'sebutan_desa'            => $sebutanDesa,
             'nama_desa'               => $namaDesa,
+            'klasifikasi_desa'        => $klasifikasiDesa,
             'sebutan_dusun'           => trim((string) ($this->request->getPost('sebutan_dusun') ?: 'Dusun')),
             'alamat_kantor'           => trim((string) $this->request->getPost('alamat_kantor')),
             'kode_pos'                => preg_replace('/\D/', '', (string) $this->request->getPost('kode_pos')),

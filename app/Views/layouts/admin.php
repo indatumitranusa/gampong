@@ -403,22 +403,22 @@ $inisialLogin    = strtoupper(
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses('perangkat_desa', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Perangkat Desa untuk mengelola struktur jabatan dan daftar perangkat pemerintahan akan dibangun pada tahap pengaturan." class="sidebar-link">
+                <?php if (punya_akses_modul('perangkat_desa') || punya_akses('perangkat_desa', 'lihat')) : ?>
+                    <a href="<?= site_url('admin/perangkat') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/perangkat') ? 'aktif' : '' ?>">
                         <span data-ikon="perangkat"></span>
-                        <span>Perangkat <?= esc($sebutanDesa) ?></span>
+                        <span>Perangkat <?= esc(pengaturan_desa('sebutan_desa', 'Gampong')) ?></span>
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses('akun_perangkat', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Akun Perangkat Desa untuk mengatur username, kata sandi, dan hak akses tiap perangkat akan dibangun pada tahap manajemen akun." class="sidebar-link">
+                <?php if (punya_akses_modul('akun_perangkat') || punya_akses('akun_perangkat', 'lihat')) : ?>
+                    <a href="<?= site_url('admin/akun-perangkat') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/akun-perangkat') ? 'aktif' : '' ?>">
                         <span data-ikon="akun-perangkat"></span>
                         <span>Akun Perangkat <?= esc($sebutanDesa) ?></span>
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses('akun_warga', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Akun Warga untuk aktivasi dan pengaturan akun layanan mandiri penduduk berdasarkan NIK akan dibangun pada tahap manajemen akun." class="sidebar-link">
+                <?php if (punya_akses_modul('akun_warga') || punya_akses('akun_warga', 'lihat')) : ?>
+                    <a href="<?= site_url('admin/akun-warga') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/akun-warga') ? 'aktif' : '' ?>">
                         <span data-ikon="akun-warga"></span>
                         <span>Akun Warga</span>
                     </a>

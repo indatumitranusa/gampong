@@ -294,7 +294,48 @@ $teksBarisLimaKop = implode(' | ', $barisLimaBagian);
                 <div style="font-weight: 700; font-size: 14px; color: var(--warna-teks); margin-bottom: 12px;">
                     Kode Wilayah &amp; Nomenklatur Pemerintahan
                 </div>
+<?php
+                $klasifikasiAktif = strtolower((string) old('klasifikasi_desa', $pengaturan['klasifikasi_desa'] ?? 'swakarya'));
+                if (! in_array($klasifikasiAktif, ['swadaya', 'swakarya', 'swasembada'], true)) {
+                    $klasifikasiAktif = 'swakarya';
+                }
+                $ketKlasifikasiMap = [
+                    'swadaya'    => 'Struktur Perangkat: 2 Kaur (Tata Usaha & Umum, Keuangan) dan 2 Kasi (Pemerintahan, Kesejahteraan & Pelayanan).',
+                    'swakarya'   => 'Struktur Perangkat: Maksimal 3 Kaur dan 3 Kasi, paling sedikit 2 urusan dan 2 seksi sesuai kebutuhan dan kemampuan ' . strtolower($sebutanDesa) . '.',
+                    'swasembada' => 'Struktur Perangkat: Lengkap 3 Kaur (Tata Usaha & Umum, Keuangan, Perencanaan) dan 3 Kasi (Pemerintahan, Kesejahteraan, Pelayanan).',
+                ];
+                ?>
+                <div class="grid-2" style="margin-top: 12px; align-items: start;">
+                    <div>
+                        <label class="form-label" for="selectKlasifikasiDesa">Klasifikasi <?= esc($sebutanDesa) ?></label>
+                        <select
+                            id="selectKlasifikasiDesa"
+                            name="klasifikasi_desa"
+                            class="form-kontrol"
+                            <?= $readonlyAttr ?>
+                        >
+                            <option value="swadaya" <?= $klasifikasiAktif === 'swadaya' ? 'selected' : '' ?>>
+                                <?= esc($sebutanDesa) ?> Swadaya (2 Kaur &amp; 2 Kasi)
+                            </option>
+                            <option value="swakarya" <?= $klasifikasiAktif === 'swakarya' ? 'selected' : '' ?>>
+                                <?= esc($sebutanDesa) ?> Swakarya (Maks. 3 Kaur &amp; 3 Kasi / Min. 2 Kaur &amp; 2 Kasi)
+                            </option>
+                            <option value="swasembada" <?= $klasifikasiAktif === 'swasembada' ? 'selected' : '' ?>>
+                                <?= esc($sebutanDesa) ?> Swasembada (Lengkap 3 Kaur &amp; 3 Kasi)
+                            </option>
+                        </select>
+                    </div>
 
+                    <div>
+                        <label class="form-label">Ketentuan Struktur Kasi &amp; Kaur</label>
+                        <div
+                            id="infoKlasifikasiDesa"
+                            style="padding: 9px 12px; background: var(--warna-utama-lembut); border: 1px solid #bbf7d0; border-radius: var(--radius-sedang); font-size: 12.5px; color: var(--warna-utama-gelap); line-height: 1.45;"
+                        >
+                            <?= esc($ketKlasifikasiMap[$klasifikasiAktif]) ?>
+                        </div>
+                    </div>
+                </div>
                 <div class="grid-3" style="margin-bottom: 12px;">
                     <div>
                         <label class="form-label" for="inputKodeKemendagri">Kode Wilayah Kemendagri</label>
@@ -1177,6 +1218,18 @@ document.addEventListener('DOMContentLoaded', function () {
             pembaca.readAsDataURL(file);
         });
     });
+    const selectKlasifikasi = document.getElementById('selectKlasifikasiDesa');
+    const infoKlasifikasi   = document.getElementById('infoKlasifikasiDesa');
+    if (selectKlasifikasi && infoKlasifikasi) {
+        const petaKeterangan = {
+            swadaya: 'Struktur Perangkat: 2 Kaur (Tata Usaha & Umum, Keuangan) dan 2 Kasi (Pemerintahan, Kesejahteraan & Pelayanan).',
+            swakarya: 'Struktur Perangkat: Maksimal 3 Kaur dan 3 Kasi, paling sedikit 2 urusan dan 2 seksi sesuai kebutuhan dan kemampuan wilayah.',
+            swasembada: 'Struktur Perangkat: Lengkap 3 Kaur (Tata Usaha & Umum, Keuangan, Perencanaan) dan 3 Kasi (Pemerintahan, Kesejahteraan, Pelayanan).'
+        };
+        selectKlasifikasi.addEventListener('change', function () {
+            infoKlasifikasi.textContent = petaKeterangan[this.value] || petaKeterangan.swakarya;
+        });
+    }
 });
 </script>
 

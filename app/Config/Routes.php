@@ -3,24 +3,34 @@
 use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
+
+// =========================================================================
+// Halaman Publik & Pemeliharaan
+// =========================================================================
 $routes->get('/', 'Home::index');
 $routes->get('pemeliharaan', 'AuthController::pemeliharaan');
+$routes->get('verifikasi-surat/(:segment)', 'Admin\SuratController::verifikasiPublik/$1');
 
-// Pintu Masuk Warga
+// =========================================================================
+// Autentikasi Portal Warga & Administrasi Gampong
+// =========================================================================
 $routes->get('login', 'AuthController::loginWarga');
 $routes->post('login', 'AuthController::prosesLoginWarga');
 $routes->post('logout', 'AuthController::logoutWarga');
 
-// Pintu Masuk Perangkat Desa
 $routes->get('admin/login', 'AuthController::loginAdmin');
 $routes->post('admin/login', 'AuthController::prosesLoginAdmin');
 $routes->post('admin/logout', 'AuthController::logoutAdmin');
 
-// Area Terlindungi Perangkat Desa
+// =========================================================================
+// Area Terlindungi Administrasi Gampong (/admin)
+// =========================================================================
 $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->get('dashboard', 'Admin\DashboardController::index');
 
+    // Modul Kependudukan (Penduduk, KK, dan Mutasi)
     $routes->group('kependudukan', static function ($routes) {
+        // Data Penduduk
         $routes->get('penduduk', 'Admin\KependudukanController::index');
         $routes->get('penduduk/tambah', 'Admin\KependudukanController::tambah');
         $routes->post('penduduk/simpan', 'Admin\KependudukanController::simpan');
@@ -28,12 +38,14 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->post('penduduk/perbarui/(:num)', 'Admin\KependudukanController::perbarui/$1');
         $routes->get('penduduk/ekspor-excel', 'Admin\KependudukanController::eksporExcel');
         $routes->get('penduduk/cetak', 'Admin\KependudukanController::cetakLaporan');
-        $routes->get('cek-nik', 'Admin\KependudukanController::cekNik');
-        $routes->get('cek-kk', 'Admin\KependudukanController::cekKk');
         $routes->get('penduduk/import', 'Admin\KependudukanController::importForm');
         $routes->get('penduduk/import/template', 'Admin\KependudukanController::unduhTemplateImport');
         $routes->post('penduduk/import/pratinjau', 'Admin\KependudukanController::pratinjauImport');
         $routes->post('penduduk/import/simpan', 'Admin\KependudukanController::simpanImport');
+        $routes->get('cek-nik', 'Admin\KependudukanController::cekNik');
+        $routes->get('cek-kk', 'Admin\KependudukanController::cekKk');
+
+        // Data Kartu Keluarga (KK)
         $routes->get('kk', 'Admin\KependudukanController::daftarKk');
         $routes->get('kk/ekspor-excel', 'Admin\KependudukanController::eksporExcelKk');
         $routes->get('kk/cetak', 'Admin\KependudukanController::cetakKk');
@@ -43,6 +55,8 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->post('kk/import/simpan', 'Admin\KependudukanController::simpanImportKk');
         $routes->get('kk/(:segment)/cetak', 'Admin\KependudukanController::cetakDetailKk/$1');
         $routes->get('kk/(:segment)', 'Admin\KependudukanController::detailKk/$1');
+
+        // Mutasi Penduduk
         $routes->get('mutasi', 'Admin\KependudukanController::mutasi');
         $routes->get('mutasi/tambah', 'Admin\KependudukanController::tambahMutasi');
         $routes->post('mutasi/simpan', 'Admin\KependudukanController::simpanMutasi');
@@ -51,6 +65,7 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->get('mutasi/cetak', 'Admin\KependudukanController::cetakMutasi');
         $routes->get('mutasi/cari-warga', 'Admin\KependudukanController::cariWargaMutasi');
     });
+
     // Modul Wilayah & Kepala Wilayah (Kepala Dusun / Ulee Jurong / Kepala Lingkungan)
     $routes->get('wilayah', 'Admin\WilayahController::index');
     $routes->get('wilayah/cari-warga', 'Admin\WilayahController::cariWarga');
@@ -85,12 +100,32 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->post('surat/jenis/toggle/(:num)', 'Admin\SuratController::toggleJenisSurat/$1');
     $routes->get('surat/pengaturan', 'Admin\SuratController::pengaturanSurat');
     $routes->post('surat/pengaturan/simpan', 'Admin\SuratController::simpanPengaturanSurat');
+
+    // Manajemen Perangkat Gampong & Struktur Organisasi
+    $routes->get('perangkat', 'Admin\PerangkatController::index');
+    $routes->post('perangkat/simpan', 'Admin\PerangkatController::simpan');
+    $routes->post('perangkat/toggle-ttd/(:num)', 'Admin\PerangkatController::toggleTtd/$1');
+    $routes->post('perangkat/hapus/(:num)', 'Admin\PerangkatController::hapus/$1');
+    $routes->get('perangkat/cari-penduduk', 'Admin\PerangkatController::cariPenduduk');
+
+    // Manajemen Akun Perangkat & Hak Akses
+    $routes->get('akun-perangkat', 'Admin\AkunPerangkatController::index');
+    $routes->post('akun-perangkat/simpan', 'Admin\AkunPerangkatController::simpan');
+    $routes->post('akun-perangkat/toggle-status/(:num)', 'Admin\AkunPerangkatController::toggleStatus/$1');
+    $routes->post('akun-perangkat/hapus/(:num)', 'Admin\AkunPerangkatController::hapus/$1');
+    $routes->get('akun-perangkat/cari-sumber', 'Admin\AkunPerangkatController::cariSumber');
+
+    // Manajemen Akun Portal Warga (/warga)
+    $routes->get('akun-warga', 'Admin\AkunWargaController::index');
+    $routes->post('akun-warga/simpan', 'Admin\AkunWargaController::simpan');
+    $routes->post('akun-warga/toggle-status/(:num)', 'Admin\AkunWargaController::toggleStatus/$1');
+    $routes->post('akun-warga/hapus/(:num)', 'Admin\AkunWargaController::hapus/$1');
+    $routes->get('akun-warga/cari-warga', 'Admin\AkunWargaController::cariWarga');
 });
 
-// Area Terlindungi Warga
+// =========================================================================
+// Area Terlindungi Portal Warga (/warga)
+// =========================================================================
 $routes->group('warga', ['filter' => 'wargaAuth'], static function ($routes) {
     $routes->get('beranda', 'Warga\BerandaController::index');
 });
-
-// Verifikasi Keaslian Surat via Kode QR
-$routes->get('verifikasi-surat/(:segment)', 'Admin\SuratController::verifikasiPublik/$1');

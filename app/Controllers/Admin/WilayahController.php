@@ -92,6 +92,7 @@ class WilayahController extends BaseController
                 'id_penduduk'         => "ALTER TABLE `perangkat_desa` ADD COLUMN `id_penduduk` INT UNSIGNED NULL AFTER `id`",
                 'id_dusun'            => "ALTER TABLE `perangkat_desa` ADD COLUMN `id_dusun` INT UNSIGNED NULL AFTER `id_penduduk`",
                 'jenis_unsur'         => "ALTER TABLE `perangkat_desa` ADD COLUMN `jenis_unsur` VARCHAR(30) NOT NULL DEFAULT 'PERANGKAT_UTAMA' AFTER `id_dusun`",
+                'jabatan'             => "ALTER TABLE `perangkat_desa` ADD COLUMN `jabatan` VARCHAR(120) NOT NULL DEFAULT '' AFTER `jenis_unsur`",
                 'nip_niap'            => "ALTER TABLE `perangkat_desa` ADD COLUMN `nip_niap` VARCHAR(50) NULL AFTER `jabatan`",
                 'nik'                 => "ALTER TABLE `perangkat_desa` ADD COLUMN `nik` VARCHAR(16) NULL AFTER `nip_niap`",
                 'tempat_lahir'        => "ALTER TABLE `perangkat_desa` ADD COLUMN `tempat_lahir` VARCHAR(100) NULL AFTER `nama_lengkap`",
@@ -190,6 +191,7 @@ class WilayahController extends BaseController
         }
         return punya_akses('pengaturan_desa', 'ubah');
     }
+
     /**
      * Konversi tanggal dd/mm/yyyy atau yyyy-mm-dd ke Y-m-d.
      */
@@ -215,22 +217,305 @@ class WilayahController extends BaseController
     }
 
     /**
-     * Menyinkronkan pejabat Kepala Wilayah aktif ke tabel perangkat_desa dan tabel dusun.
+     * Membaca field penduduk dengan dukungan berbagai nama kolom dan dekripsi otomatis.
      */
-    private function sinkronKepalaWilayahKePerangkat($db, int $idDusun, string $namaDusun, string $nik, string $namaLengkap, string $noHp): void
+    private function bacaFieldPenduduk(array $row, array $kandidatKolom): string
+    {
+        foreach ($kandidatKolom as $kol) {
+            if (array_key_exists($kol, $row) && $row[$kol] !== null && trim((string) $row[$kol]) !== '') {
+                $val = trim((string) $row[$kol]);
+                if (function_exists('dekripsi_data')) {
+                    $dec = trim((string) dekripsi_data($val));
+                    if ($dec !== '') {
+                        return $dec;
+                    }
+                }
+                return $val;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Menyelaraskan nilai pendidikan dari tabel penduduk agar konsisten dengan modul Perangkat Desa tanpa salah deteksi substring.
+     */
+    private function normalisasiPendidikan(string $raw): string
+    {
+        $teksAsli = trim($raw);
+        if ($teksAsli === '') {
+            return '';
+        }
+
+        if (ctype_digit($teksAsli)) {
+            return match ((int) $teksAsli) {
+                1       => 'Tidak / Belum Sekolah',
+                2       => 'Belum Tamat SD / Sederajat',
+                3       => 'SD / Sederajat',
+                4       => 'SMP / Sederajat',
+                5       => 'SMA / SMK / MA',
+                6, 7    => 'D-I / D-II / D-III',
+                8       => 'D-IV / S-1',
+                9       => 'S-2',
+                10      => 'S-3',
+                default => $teksAsli,
+            };
+        }
+
+        $teks = strtoupper((string) preg_replace('/\s+/', ' ', $teksAsli));
+
+        if (preg_match('/\b(BELUM|TIDAK)\s+TAMAT\s+(SD|SEKOLAH\s+DASAR)\b/', $teks)) {
+            return 'Belum Tamat SD / Sederajat';
+        }
+        if (preg_match('/\b(TIDAK|BELUM)\s*(\/\s*BELUM\s*)?SEKOLAH\b/', $teks)) {
+            return 'Tidak / Belum Sekolah';
+        }
+        if (preg_match('/\b(DAYAH|PESANTREN)\b/', $teks)) {
+            return 'Dayah / Pesantren';
+        }
+        if (preg_match('/\b(SARJANA\s+MUDA|S\.?\s*MUDA)\b/', $teks)) {
+            return 'D-I / D-II / D-III';
+        }
+        if (preg_match('/\b(S[\s\-]?3|STRATA[\s\-]?(III|3)|DOKTOR(AL)?)\b/', $teks)) {
+            return 'S-3';
+        }
+        if (preg_match('/\b(S[\s\-]?2|STRATA[\s\-]?(II|2)|MAGISTER|PASCA\s?SARJANA)\b/', $teks)) {
+            return 'S-2';
+        }
+        if (preg_match('/\b(D[\s\-]?(IV|4)|DIPLOMA[\s\-]?(IV|4)|S[\s\-]?1|STRATA[\s\-]?(I|1)|SARJANA)\b/', $teks)) {
+            return 'D-IV / S-1';
+        }
+        if (preg_match('/\b(D[\s\-]?(III|II|I|3|2|1)|DIPLOMA[\s\-]?(III|II|I|3|2|1)|DIPLOMA|AKADEMI)\b/', $teks)) {
+            return 'D-I / D-II / D-III';
+        }
+        if (preg_match('/\b(SLTA|SMA|SMK|SMU|STM|SMEA|MA|MADRASAH\s+ALIYAH)\b/', $teks)) {
+            return 'SMA / SMK / MA';
+        }
+        if (preg_match('/\b(SLTP|SMP|MTSN?|MADRASAH\s+TSANAWIYAH)\b/', $teks)) {
+            return 'SMP / Sederajat';
+        }
+        if (preg_match('/\b(SDN?|MI|MIN|MADRASAH\s+IBTIDAIYAH|SEKOLAH\s+DASAR)\b/', $teks)) {
+            return 'SD / Sederajat';
+        }
+
+        return $teksAsli;
+    }
+
+    /**
+     * Mengambil nilai pendidikan terakhir penduduk dari kolom teks maupun tabel referensi pendidikan.
+     */
+    private function ambilPendidikanPenduduk($db, array $row): string
+    {
+        $pendRaw = $this->bacaFieldPenduduk($row, [
+            'pendidikan_terakhir',
+            'pendidikan_kk',
+            'pendidikan',
+            'pendidikan_dalam_kk',
+            'tingkat_pendidikan',
+            'jenjang_pendidikan',
+            'pendidikan_sedang',
+            'pendidikan_tempuh',
+        ]);
+
+        if ($pendRaw === '') {
+            $idPend = (int) $this->bacaFieldPenduduk($row, ['id_pendidikan_kk', 'id_pendidikan', 'pendidikan_id']);
+            if ($idPend > 0) {
+                foreach (['pendidikan', 'ref_pendidikan', 'master_pendidikan', 'tabel_pendidikan'] as $tblRef) {
+                    if ($db->tableExists($tblRef)) {
+                        $refRow = $db->table($tblRef)->where('id', $idPend)->get()->getRowArray();
+                        if ($refRow) {
+                            $pendRaw = (string) ($refRow['nama'] ?? ($refRow['nama_pendidikan'] ?? ($refRow['pendidikan'] ?? ($refRow['keterangan'] ?? ''))));
+                            break;
+                        }
+                    }
+                }
+                if ($pendRaw === '') {
+                    $pendRaw = (string) $idPend;
+                }
+            }
+        }
+
+        return $this->normalisasiPendidikan($pendRaw);
+    }
+
+    /**
+     * Menarik seluruh biodata penduduk berdasarkan NIK 16 digit (mendukung plain & terenkripsi).
+     */
+    private function cariPendudukByNik($db, string $nik): ?array
+    {
+        $nikBersih = (string) preg_replace('/\D/', '', $nik);
+        if (strlen($nikBersih) !== 16 || ! $db->tableExists('penduduk')) {
+            return null;
+        }
+
+        $kolomAda = $db->getFieldNames('penduduk');
+        $builder  = $db->table('penduduk p');
+        if ($db->tableExists('dusun') && in_array('id_dusun', $kolomAda, true)) {
+            $builder->select('p.*, d.nama_dusun')->join('dusun d', 'd.id = p.id_dusun', 'left');
+        } else {
+            $builder->select('p.*, NULL AS nama_dusun');
+        }
+
+        $row = $builder->where('p.nik', $nikBersih)->get()->getRowArray();
+
+        if (! $row) {
+            $bCadangan = $db->table('penduduk p');
+            if ($db->tableExists('dusun') && in_array('id_dusun', $kolomAda, true)) {
+                $bCadangan->select('p.*, d.nama_dusun')->join('dusun d', 'd.id = p.id_dusun', 'left');
+            } else {
+                $bCadangan->select('p.*, NULL AS nama_dusun');
+            }
+            foreach ($bCadangan->get()->getResultArray() as $item) {
+                $rawNik = (string) ($item['nik'] ?? '');
+                $nikDec = function_exists('dekripsi_data')
+                    ? (string) preg_replace('/\D/', '', (string) dekripsi_data($rawNik))
+                    : (string) preg_replace('/\D/', '', $rawNik);
+
+                if ($nikDec === $nikBersih) {
+                    $row = $item;
+                    break;
+                }
+            }
+        }
+
+        if (! $row) {
+            return null;
+        }
+
+        $tglRaw   = $this->bacaFieldPenduduk($row, ['tanggal_lahir', 'tgl_lahir']);
+        $tglSql   = $this->konversiTanggalKeDb($tglRaw);
+        $tglSlash = $tglSql !== null ? date('d/m/Y', strtotime($tglSql)) : '';
+
+        $jkRaw = strtoupper($this->bacaFieldPenduduk($row, ['jenis_kelamin', 'jk']));
+        $jkVal = match (true) {
+            $jkRaw === 'L' || str_starts_with($jkRaw, 'LAKI')      => 'L',
+            $jkRaw === 'P' || str_starts_with($jkRaw, 'PEREMPUAN') => 'P',
+            default                                                => '',
+        };
+
+        $pendNorm = $this->ambilPendidikanPenduduk($db, $row);
+
+        return [
+            'id'                  => (int) ($row['id'] ?? 0),
+            'nik'                 => $nikBersih,
+            'nama_lengkap'        => $this->bacaFieldPenduduk($row, ['nama_lengkap', 'nama']),
+            'tempat_lahir'        => $this->bacaFieldPenduduk($row, ['tempat_lahir', 'tmp_lahir']),
+            'tanggal_lahir'       => $tglSlash,
+            'tanggal_lahir_sql'   => $tglSql,
+            'jenis_kelamin'       => $jkVal,
+            'pendidikan_terakhir' => $pendNorm,
+            'no_hp'               => $this->bacaFieldPenduduk($row, ['no_hp', 'telepon', 'no_telepon', 'hp']),
+            'alamat'              => $this->bacaFieldPenduduk($row, ['alamat_sekarang', 'alamat', 'alamat_ktp']),
+            'id_dusun'            => (int) ($row['id_dusun'] ?? 0),
+            'nama_dusun'          => trim((string) ($row['nama_dusun'] ?? '')),
+        ];
+    }
+
+    /**
+     * Memeriksa apakah NIK sudah terdaftar aktif pada jabatan lain (1 NIK tidak boleh merangkap 2 jabatan).
+     */
+    private function cekJabatanAktifByNik($db, string $nik, int $excludePerangkatId = 0, int $excludeDusunId = 0): ?array
+    {
+        $nikBersih = (string) preg_replace('/\D/', '', $nik);
+        if ($nikBersih === '') {
+            return null;
+        }
+
+        if ($db->tableExists('perangkat_desa')) {
+            $kolPerangkat = $db->getFieldNames('perangkat_desa');
+            $builder      = $db->table('perangkat_desa')
+                ->where('nik', $nikBersih)
+                ->where('aktif', 1);
+
+            if ($excludePerangkatId > 0) {
+                $builder->where('id !=', $excludePerangkatId);
+            }
+
+            if ($excludeDusunId > 0) {
+                $builder->groupStart()
+                    ->where('id_dusun IS NULL', null, false)
+                    ->orWhere('id_dusun !=', $excludeDusunId)
+                ->groupEnd();
+            }
+
+            $adaPerangkat = $builder->get()->getRowArray();
+            if ($adaPerangkat) {
+                $namaJabatan = '';
+                if (in_array('nama_jabatan', $kolPerangkat, true) && trim((string) ($adaPerangkat['nama_jabatan'] ?? '')) !== '') {
+                    $namaJabatan = trim((string) $adaPerangkat['nama_jabatan']);
+                } elseif (in_array('jabatan', $kolPerangkat, true) && trim((string) ($adaPerangkat['jabatan'] ?? '')) !== '') {
+                    $namaJabatan = trim((string) $adaPerangkat['jabatan']);
+                } else {
+                    $namaJabatan = 'Perangkat Gampong';
+                }
+
+                return [
+                    'nama_jabatan' => $namaJabatan,
+                    'nama_lengkap' => (string) ($adaPerangkat['nama_lengkap'] ?? ''),
+                ];
+            }
+        }
+
+        if ($db->tableExists('dusun')) {
+            $sebutanKadus = trim((string) pengaturan_desa('sebutan_kepala_dusun', 'Kepala Dusun')) ?: 'Kepala Dusun';
+            $bDusun       = $db->table('dusun')
+                ->where('nik_kepala_dusun', $nikBersih)
+                ->where('aktif', 1);
+
+            if ($excludeDusunId > 0) {
+                $bDusun->where('id !=', $excludeDusunId);
+            }
+
+            $adaDusun = $bDusun->get()->getRowArray();
+            if ($adaDusun) {
+                return [
+                    'nama_jabatan' => trim($sebutanKadus . ' ' . ($adaDusun['nama_dusun'] ?? '')),
+                    'nama_lengkap' => (string) ($adaDusun['nama_kepala_dusun'] ?? ''),
+                ];
+            }
+        }
+
+        if ($db->tableExists('kepala_wilayah')) {
+            $bKadus = $db->table('kepala_wilayah')
+                ->where('nik', $nikBersih)
+                ->where('aktif', 1);
+
+            if ($excludeDusunId > 0 && in_array('id_dusun', $db->getFieldNames('kepala_wilayah'), true)) {
+                $bKadus->where('id_dusun !=', $excludeDusunId);
+            }
+
+            $adaKadus = $bKadus->get()->getRowArray();
+            if ($adaKadus) {
+                return [
+                    'nama_jabatan' => (string) ($adaKadus['jabatan'] ?? 'Kepala Dusun'),
+                    'nama_lengkap' => (string) ($adaKadus['nama_lengkap'] ?? ''),
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Menyinkronkan pejabat Kepala Wilayah aktif beserta seluruh biodata penduduk ke tabel perangkat_desa dan tabel dusun.
+     */
+    private function sinkronKepalaWilayahKePerangkat($db, int $idDusun, string $namaDusun, string $nik, string $namaLengkap, string $noHp, int $aktifDusun = 1): void
     {
         $sebutanKadus = trim((string) pengaturan_desa('sebutan_kepala_dusun', 'Kepala Dusun')) ?: 'Kepala Dusun';
         $namaJabatan  = trim($sebutanKadus . ' ' . $namaDusun);
         $sekarang     = date('Y-m-d H:i:s');
+        $kolPerangkat = $db->getFieldNames('perangkat_desa');
 
-        $aktifLama = $db->table('perangkat_desa')
-            ->where('jenis_unsur', 'KEPALA_WILAYAH')
+        $bAktif = $db->table('perangkat_desa')
             ->where('id_dusun', $idDusun)
             ->where('aktif', 1)
-            ->get()
-            ->getRowArray();
+            ->groupStart()
+                ->where('jenis_unsur', 'KEPALA_WILAYAH');
+        if (in_array('kode_jabatan', $kolPerangkat, true)) {
+            $bAktif->orWhere('kode_jabatan', 'kepala_dusun');
+        }
+        $aktifLama = $bAktif->groupEnd()->get()->getRowArray();
 
-        if ($namaLengkap === '') {
+        if ($namaLengkap === '' || $aktifDusun === 0) {
             if ($aktifLama) {
                 $db->table('perangkat_desa')->where('id', (int) $aktifLama['id'])->update([
                     'aktif'      => 0,
@@ -240,10 +525,9 @@ class WilayahController extends BaseController
             return;
         }
 
-        // Ambil biodata pelengkap dari tabel penduduk jika NIK cocok
-        $warga = ($nik !== '' && $db->tableExists('penduduk'))
-            ? $db->table('penduduk')->where('nik', $nik)->get()->getRowArray()
-            : null;
+        // Ambil seluruh biodata pelengkap dari tabel penduduk berdasarkan NIK
+        $warga     = $this->cariPendudukByNik($db, $nik);
+        $noHpFinal = $noHp !== '' ? $noHp : ($warga['no_hp'] ?? '');
 
         $payload = [
             'id_penduduk'         => $warga ? (int) $warga['id'] : ($aktifLama['id_penduduk'] ?? null),
@@ -252,17 +536,29 @@ class WilayahController extends BaseController
             'jabatan'             => $namaJabatan,
             'nik'                 => $nik !== '' ? $nik : null,
             'nama_lengkap'        => $namaLengkap,
-            'tempat_lahir'        => $warga['tempat_lahir'] ?? ($aktifLama['tempat_lahir'] ?? null),
-            'tanggal_lahir'       => (! empty($warga['tanggal_lahir']) && $warga['tanggal_lahir'] !== '0000-00-00')
-                ? $warga['tanggal_lahir']
-                : ($aktifLama['tanggal_lahir'] ?? null),
-            'jenis_kelamin'       => $warga['jenis_kelamin'] ?? ($aktifLama['jenis_kelamin'] ?? null),
-            'pendidikan_terakhir' => $warga['pendidikan_kk'] ?? ($warga['pendidikan_terakhir'] ?? ($aktifLama['pendidikan_terakhir'] ?? null)),
-            'no_hp'               => $noHp !== '' ? $noHp : null,
-            'alamat'              => $warga['alamat_sekarang'] ?? $namaDusun,
+            'tempat_lahir'        => ($warga['tempat_lahir'] ?? '') !== '' ? $warga['tempat_lahir'] : ($aktifLama['tempat_lahir'] ?? null),
+            'tanggal_lahir'       => $warga['tanggal_lahir_sql'] ?? ($aktifLama['tanggal_lahir'] ?? null),
+            'jenis_kelamin'       => ($warga['jenis_kelamin'] ?? '') !== '' ? $warga['jenis_kelamin'] : ($aktifLama['jenis_kelamin'] ?? null),
+            'pendidikan_terakhir' => ($warga['pendidikan_terakhir'] ?? '') !== '' ? $warga['pendidikan_terakhir'] : ($aktifLama['pendidikan_terakhir'] ?? null),
+            'no_hp'               => $noHpFinal !== '' ? $noHpFinal : null,
+            'alamat'              => ($warga['alamat'] ?? '') !== '' ? $warga['alamat'] : ($aktifLama['alamat'] ?? $namaDusun),
             'aktif'               => 1,
             'updated_at'          => $sekarang,
         ];
+
+        // Selaraskan kolom tambahan milik modul PerangkatController apabila tersedia
+        if (in_array('kelompok', $kolPerangkat, true)) {
+            $payload['kelompok'] = 'kewilayahan';
+        }
+        if (in_array('kode_jabatan', $kolPerangkat, true)) {
+            $payload['kode_jabatan'] = 'kepala_dusun';
+        }
+        if (in_array('nama_jabatan', $kolPerangkat, true)) {
+            $payload['nama_jabatan'] = $namaJabatan;
+        }
+        if (in_array('bisa_ttd_surat', $kolPerangkat, true) && ! $aktifLama) {
+            $payload['bisa_ttd_surat'] = 0;
+        }
 
         if ($aktifLama) {
             $db->table('perangkat_desa')->where('id', (int) $aktifLama['id'])->update($payload);
@@ -270,6 +566,14 @@ class WilayahController extends BaseController
             $payload['urutan']     = 20 + $idDusun;
             $payload['created_at'] = $sekarang;
             $db->table('perangkat_desa')->insert($payload);
+        }
+
+        // Lengkapi no_hp_kepala_dusun pada tabel dusun apabila ditarik otomatis dari tabel penduduk
+        if ($noHp === '' && $noHpFinal !== '' && $db->tableExists('dusun')) {
+            $db->table('dusun')->where('id', $idDusun)->update([
+                'no_hp_kepala_dusun' => $noHpFinal,
+                'updated_at'         => $sekarang,
+            ]);
         }
     }
 
@@ -382,53 +686,138 @@ class WilayahController extends BaseController
     }
 
     /**
-     * Endpoint AJAX pencarian penduduk untuk mengisi biodata Kepala Dusun secara otomatis.
+     * Endpoint AJAX pencarian penduduk & pengecekan NIK 16 digit untuk mengisi seluruh biodata Kepala Dusun secara otomatis
+     * sekaligus mendeteksi jika NIK tersebut sudah memiliki jabatan aktif.
      */
     public function cariWarga()
     {
         if (! $this->bolehAksesWilayah('lihat')) {
-            return $this->response->setJSON(['hasil' => []]);
+            return $this->response->setStatusCode(403)->setJSON(['hasil' => [], 'duplikat' => null]);
         }
 
-        $q = trim((string) $this->request->getGet('q'));
-        if (mb_strlen($q, 'UTF-8') < 2) {
-            return $this->response->setJSON(['hasil' => []]);
+        $db             = \Config\Database::connect();
+        $q              = trim((string) ($this->request->getGet('q') ?? ''));
+        $nikExact       = (string) preg_replace('/\D/', '', (string) ($this->request->getGet('nik') ?? ''));
+        $excludeId      = (int) ($this->request->getGet('exclude_id') ?? 0);
+        $excludeDusunId = (int) ($this->request->getGet('exclude_dusun_id') ?? 0);
+
+        if ($nikExact === '' && mb_strlen($q, 'UTF-8') < 2) {
+            return $this->response->setJSON(['hasil' => [], 'duplikat' => null]);
         }
 
-        $db = \Config\Database::connect();
+        $duplikatNikExact = strlen($nikExact) === 16
+            ? $this->cekJabatanAktifByNik($db, $nikExact, $excludeId, $excludeDusunId)
+            : null;
+
         if (! $db->tableExists('penduduk')) {
-            return $this->response->setJSON(['hasil' => []]);
+            return $this->response->setJSON(['hasil' => [], 'duplikat' => $duplikatNikExact]);
         }
 
-        $builder = $db->table('penduduk')
-            ->select('penduduk.*, dusun.nama_dusun')
-            ->join('dusun', 'dusun.id = penduduk.id_dusun', 'left')
-            ->groupStart()
-                ->like('penduduk.nik', $q)
-                ->orLike('penduduk.nama_lengkap', $q)
-            ->groupEnd();
+        if ($nikExact !== '') {
+            $warga = $this->cariPendudukByNik($db, $nikExact);
+            if ($warga) {
+                $warga['jabatan_aktif'] = $duplikatNikExact;
+            }
+            return $this->response->setJSON([
+                'hasil'    => $warga ? [$warga] : [],
+                'duplikat' => $duplikatNikExact,
+            ]);
+        }
 
         $kolPenduduk = $db->getFieldNames('penduduk');
-        if (in_array('status_dasar', $kolPenduduk, true)) {
-            $builder->where('penduduk.status_dasar', 'Hidup');
+        $builder     = $db->table('penduduk p');
+
+        if ($db->tableExists('dusun') && in_array('id_dusun', $kolPenduduk, true)) {
+            $builder->select('p.*, d.nama_dusun')->join('dusun d', 'd.id = p.id_dusun', 'left');
+        } else {
+            $builder->select('p.*, NULL AS nama_dusun');
         }
 
-        $rows  = $builder->orderBy('penduduk.nama_lengkap', 'ASC')->limit(12)->get()->getResultArray();
-        $hasil = [];
+        if (in_array('status_dasar', $kolPenduduk, true)) {
+            $builder->whereNotIn('p.status_dasar', ['MENINGGAL', 'Meninggal', 'PINDAH', 'Pindah', 'HILANG', 'Hilang']);
+        }
+        if (in_array('aktif', $kolPenduduk, true)) {
+            $builder->where('p.aktif', 1);
+        }
 
+        $builder->groupStart()
+            ->like('p.nik', $q)
+            ->orLike('p.nama_lengkap', $q)
+        ->groupEnd()
+        ->orderBy('p.nama_lengkap', 'ASC')
+        ->limit(15);
+
+        $rows = $builder->get()->getResultArray();
+
+        // Cadangan apabila kolom nik / nama_lengkap disimpan terenkripsi
+        if (empty($rows) && function_exists('dekripsi_data')) {
+            $bCadangan = $db->table('penduduk p');
+            if ($db->tableExists('dusun') && in_array('id_dusun', $kolPenduduk, true)) {
+                $bCadangan->select('p.*, d.nama_dusun')->join('dusun d', 'd.id = p.id_dusun', 'left');
+            } else {
+                $bCadangan->select('p.*, NULL AS nama_dusun');
+            }
+            if (in_array('status_dasar', $kolPenduduk, true)) {
+                $bCadangan->whereNotIn('p.status_dasar', ['MENINGGAL', 'Meninggal', 'PINDAH', 'Pindah', 'HILANG', 'Hilang']);
+            }
+            if (in_array('aktif', $kolPenduduk, true)) {
+                $bCadangan->where('p.aktif', 1);
+            }
+
+            $needle = mb_strtolower($q, 'UTF-8');
+            foreach ($bCadangan->get()->getResultArray() as $item) {
+                $nikDec  = (string) preg_replace('/\D/', '', (string) dekripsi_data((string) ($item['nik'] ?? '')));
+                $namaDec = (string) dekripsi_data((string) ($item['nama_lengkap'] ?? ''));
+
+                if (str_contains($nikDec, $needle) || str_contains(mb_strtolower($namaDec, 'UTF-8'), $needle)) {
+                    $rows[] = $item;
+                    if (count($rows) >= 15) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        $hasil = [];
         foreach ($rows as $r) {
-            $noHp = (string) ($r['no_hp'] ?? ($r['telepon'] ?? ($r['no_telepon'] ?? '')));
+            $nikVal   = (string) preg_replace('/\D/', '', $this->bacaFieldPenduduk($r, ['nik']));
+            $namaVal  = $this->bacaFieldPenduduk($r, ['nama_lengkap', 'nama']);
+            $tmpLahir = $this->bacaFieldPenduduk($r, ['tempat_lahir', 'tmp_lahir']);
+            $tglRaw   = $this->bacaFieldPenduduk($r, ['tanggal_lahir', 'tgl_lahir']);
+            $tglSql   = $this->konversiTanggalKeDb($tglRaw);
+            $tglSlash = $tglSql !== null ? date('d/m/Y', strtotime($tglSql)) : '';
+
+            $jkRaw = strtoupper($this->bacaFieldPenduduk($r, ['jenis_kelamin', 'jk']));
+            $jkVal = match (true) {
+                $jkRaw === 'L' || str_starts_with($jkRaw, 'LAKI')      => 'L',
+                $jkRaw === 'P' || str_starts_with($jkRaw, 'PEREMPUAN') => 'P',
+                default                                                => '',
+            };
+
+            $pendNorm = $this->ambilPendidikanPenduduk($db, $r);
+            $hpVal    = $this->bacaFieldPenduduk($r, ['no_hp', 'telepon', 'no_telepon', 'hp']);
+            $alamat   = $this->bacaFieldPenduduk($r, ['alamat_sekarang', 'alamat', 'alamat_ktp']);
+
             $hasil[] = [
-                'id'           => (int) $r['id'],
-                'nik'          => (string) ($r['nik'] ?? ''),
-                'nama_lengkap' => (string) ($r['nama_lengkap'] ?? ''),
-                'no_hp'        => $noHp,
-                'id_dusun'     => (int) ($r['id_dusun'] ?? 0),
-                'nama_dusun'   => (string) ($r['nama_dusun'] ?? ''),
+                'id'                  => (int) ($r['id'] ?? 0),
+                'nik'                 => $nikVal,
+                'nama_lengkap'        => $namaVal,
+                'tempat_lahir'        => $tmpLahir,
+                'tanggal_lahir'       => $tglSlash,
+                'jenis_kelamin'       => $jkVal,
+                'pendidikan_terakhir' => $pendNorm,
+                'no_hp'               => $hpVal,
+                'alamat'              => $alamat,
+                'id_dusun'            => (int) ($r['id_dusun'] ?? 0),
+                'nama_dusun'          => trim((string) ($r['nama_dusun'] ?? '')),
+                'jabatan_aktif'       => $this->cekJabatanAktifByNik($db, $nikVal, $excludeId, $excludeDusunId),
             ];
         }
 
-        return $this->response->setJSON(['hasil' => $hasil]);
+        return $this->response->setJSON([
+            'hasil'    => $hasil,
+            'duplikat' => $duplikatNikExact,
+        ]);
     }
 
     /**
@@ -464,7 +853,7 @@ class WilayahController extends BaseController
     }
 
     /**
-     * Menyimpan data dusun baru ke database dan menyinkronkan Kepala Dusun.
+     * Menyimpan data dusun baru ke database dan menyinkronkan Kepala Dusun beserta seluruh biodata penduduk.
      */
     public function simpan()
     {
@@ -490,14 +879,32 @@ class WilayahController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Nama dusun "' . $namaDusun . '" sudah terdaftar.');
         }
 
-        $kodeDusun = strtoupper((string) preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $this->request->getPost('kode_dusun')));
-        $nikKadus  = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nik_kepala_dusun'));
+        $kodeDusun   = strtoupper((string) preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $this->request->getPost('kode_dusun')));
+        $nikKadus    = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nik_kepala_dusun'));
+        $statusAktif = $this->request->getPost('aktif') === '0' ? 0 : 1;
+
         if ($nikKadus !== '' && ! preg_match('/^\d{16}$/', $nikKadus)) {
             return redirect()->back()->withInput()->with('error', 'NIK Kepala Dusun harus terdiri dari 16 digit angka.');
         }
 
-        $namaKadus = $excel->formatNamaGelar((string) $this->request->getPost('nama_kepala_dusun'));
-        $noHpKadus = (string) preg_replace('/[^0-9+]/', '', (string) $this->request->getPost('no_hp_kepala_dusun'));
+        if ($statusAktif === 1 && $nikKadus !== '') {
+            $duplikatNik = $this->cekJabatanAktifByNik($db, $nikKadus, 0, 0);
+            if ($duplikatNik !== null) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'NIK ' . $nikKadus . ' sudah terdaftar aktif pada jabatan ' . $duplikatNik['nama_jabatan'] . ' atas nama ' . $duplikatNik['nama_lengkap'] . '. Satu NIK tidak boleh merangkap 2 jabatan.'
+                );
+            }
+        }
+
+        $warga     = $nikKadus !== '' ? $this->cariPendudukByNik($db, $nikKadus) : null;
+        $namaInput = trim((string) $this->request->getPost('nama_kepala_dusun'));
+        $namaKadus = $namaInput !== ''
+            ? $excel->formatNamaGelar($namaInput)
+            : ($warga['nama_lengkap'] ?? '');
+
+        $noHpInput = (string) preg_replace('/[^0-9+]/', '', (string) $this->request->getPost('no_hp_kepala_dusun'));
+        $noHpKadus = $noHpInput !== '' ? $noHpInput : ($warga['no_hp'] ?? '');
         $sekarang  = date('Y-m-d H:i:s');
 
         $db->table('dusun')->insert([
@@ -509,14 +916,14 @@ class WilayahController extends BaseController
             'cakupan_wilayah'    => trim((string) $this->request->getPost('cakupan_wilayah')) ?: null,
             'batas_wilayah'      => trim((string) $this->request->getPost('batas_wilayah')) ?: null,
             'keterangan'         => trim((string) $this->request->getPost('keterangan')) ?: null,
-            'aktif'              => $this->request->getPost('aktif') === '0' ? 0 : 1,
+            'aktif'              => $statusAktif,
             'created_at'         => $sekarang,
             'updated_at'         => $sekarang,
         ]);
 
         $idBaru = (int) $db->insertID();
         if ($idBaru > 0) {
-            $this->sinkronKepalaWilayahKePerangkat($db, $idBaru, $namaDusun, $nikKadus, $namaKadus, $noHpKadus);
+            $this->sinkronKepalaWilayahKePerangkat($db, $idBaru, $namaDusun, $nikKadus, $namaKadus, $noHpKadus, $statusAktif);
         }
 
         return redirect()->to(site_url('admin/wilayah'))->with('sukses', 'Wilayah ' . $namaDusun . ' berhasil ditambahkan.');
@@ -547,7 +954,7 @@ class WilayahController extends BaseController
     }
 
     /**
-     * Memperbarui data dusun yang sudah ada dan menyinkronkan Kepala Dusun.
+     * Memperbarui data dusun yang sudah ada dan menyinkronkan Kepala Dusun beserta seluruh biodata penduduk.
      */
     public function perbarui(int $id)
     {
@@ -579,14 +986,32 @@ class WilayahController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Nama dusun "' . $namaDusun . '" sudah digunakan.');
         }
 
-        $kodeDusun = strtoupper((string) preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $this->request->getPost('kode_dusun')));
-        $nikKadus  = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nik_kepala_dusun'));
+        $kodeDusun   = strtoupper((string) preg_replace('/[^A-Za-z0-9\-_]/', '', (string) $this->request->getPost('kode_dusun')));
+        $nikKadus    = (string) preg_replace('/\D/', '', (string) $this->request->getPost('nik_kepala_dusun'));
+        $statusAktif = $this->request->getPost('aktif') === '0' ? 0 : 1;
+
         if ($nikKadus !== '' && ! preg_match('/^\d{16}$/', $nikKadus)) {
             return redirect()->back()->withInput()->with('error', 'NIK Kepala Dusun harus terdiri dari 16 digit angka.');
         }
 
-        $namaKadus = $excel->formatNamaGelar((string) $this->request->getPost('nama_kepala_dusun'));
-        $noHpKadus = (string) preg_replace('/[^0-9+]/', '', (string) $this->request->getPost('no_hp_kepala_dusun'));
+        if ($statusAktif === 1 && $nikKadus !== '') {
+            $duplikatNik = $this->cekJabatanAktifByNik($db, $nikKadus, 0, $id);
+            if ($duplikatNik !== null) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'NIK ' . $nikKadus . ' sudah terdaftar aktif pada jabatan ' . $duplikatNik['nama_jabatan'] . ' atas nama ' . $duplikatNik['nama_lengkap'] . '. Satu NIK tidak boleh merangkap 2 jabatan.'
+                );
+            }
+        }
+
+        $warga     = $nikKadus !== '' ? $this->cariPendudukByNik($db, $nikKadus) : null;
+        $namaInput = trim((string) $this->request->getPost('nama_kepala_dusun'));
+        $namaKadus = $namaInput !== ''
+            ? $excel->formatNamaGelar($namaInput)
+            : ($warga['nama_lengkap'] ?? '');
+
+        $noHpInput = (string) preg_replace('/[^0-9+]/', '', (string) $this->request->getPost('no_hp_kepala_dusun'));
+        $noHpKadus = $noHpInput !== '' ? $noHpInput : ($warga['no_hp'] ?? '');
 
         $db->table('dusun')->where('id', $id)->update([
             'kode_dusun'         => $kodeDusun !== '' ? $kodeDusun : null,
@@ -597,11 +1022,11 @@ class WilayahController extends BaseController
             'cakupan_wilayah'    => trim((string) $this->request->getPost('cakupan_wilayah')) ?: null,
             'batas_wilayah'      => trim((string) $this->request->getPost('batas_wilayah')) ?: null,
             'keterangan'         => trim((string) $this->request->getPost('keterangan')) ?: null,
-            'aktif'              => $this->request->getPost('aktif') === '0' ? 0 : 1,
+            'aktif'              => $statusAktif,
             'updated_at'         => date('Y-m-d H:i:s'),
         ]);
 
-        $this->sinkronKepalaWilayahKePerangkat($db, $id, $namaDusun, $nikKadus, $namaKadus, $noHpKadus);
+        $this->sinkronKepalaWilayahKePerangkat($db, $id, $namaDusun, $nikKadus, $namaKadus, $noHpKadus, $statusAktif);
 
         return redirect()->to(site_url('admin/wilayah'))->with('sukses', 'Perubahan wilayah ' . $namaDusun . ' berhasil disimpan.');
     }
@@ -668,23 +1093,32 @@ class WilayahController extends BaseController
         $sebutanKadus = trim((string) pengaturan_desa('sebutan_kepala_dusun', 'Kepala Dusun')) ?: 'Kepala Dusun';
         $daftarDusun  = $db->table('dusun')->orderBy('kode_dusun', 'ASC')->orderBy('nama_dusun', 'ASC')->get()->getResultArray();
 
-        // Sinkronisasi awal apabila tabel dusun sudah punya Kepala Dusun tapi belum masuk ke perangkat_desa
+        // Sinkronisasi awal apabila tabel dusun sudah punya Kepala Dusun atau biodata perangkat belum lengkap dari penduduk
         foreach ($daftarDusun as $dsn) {
             $namaKds = trim((string) ($dsn['nama_kepala_dusun'] ?? ''));
             if ($namaKds !== '') {
-                $cekAda = $db->table('perangkat_desa')
+                $barisAda = $db->table('perangkat_desa')
                     ->where('jenis_unsur', 'KEPALA_WILAYAH')
                     ->where('id_dusun', (int) $dsn['id'])
-                    ->countAllResults() > 0;
+                    ->where('aktif', 1)
+                    ->get()
+                    ->getRowArray();
 
-                if (! $cekAda) {
+                $butuhLengkapi = ! $barisAda
+                    || empty($barisAda['tempat_lahir'])
+                    || empty($barisAda['tanggal_lahir'])
+                    || empty($barisAda['jenis_kelamin'])
+                    || empty($barisAda['pendidikan_terakhir']);
+
+                if ($butuhLengkapi) {
                     $this->sinkronKepalaWilayahKePerangkat(
                         $db,
                         (int) $dsn['id'],
                         (string) $dsn['nama_dusun'],
                         (string) ($dsn['nik_kepala_dusun'] ?? ''),
                         $namaKds,
-                        (string) ($dsn['no_hp_kepala_dusun'] ?? '')
+                        (string) ($dsn['no_hp_kepala_dusun'] ?? ''),
+                        (int) ($dsn['aktif'] ?? 1)
                     );
                 }
             }
@@ -701,13 +1135,33 @@ class WilayahController extends BaseController
             ->get()
             ->getResultArray();
 
-        $editId     = (int) ($this->request->getGet('ubah') ?? 0);
+        $editId      = (int) ($this->request->getGet('ubah') ?? 0);
         $pejabatEdit = null;
         if ($editId > 0) {
             foreach ($daftarPejabat as $p) {
                 if ((int) $p['id'] === $editId) {
                     $pejabatEdit = $p;
                     break;
+                }
+            }
+            if ($pejabatEdit && ! empty($pejabatEdit['nik'])) {
+                $wargaEdit = $this->cariPendudukByNik($db, (string) $pejabatEdit['nik']);
+                if ($wargaEdit) {
+                    if (trim((string) ($pejabatEdit['pendidikan_terakhir'] ?? '')) === '' && $wargaEdit['pendidikan_terakhir'] !== '') {
+                        $pejabatEdit['pendidikan_terakhir'] = $wargaEdit['pendidikan_terakhir'];
+                    }
+                    if (trim((string) ($pejabatEdit['tempat_lahir'] ?? '')) === '' && $wargaEdit['tempat_lahir'] !== '') {
+                        $pejabatEdit['tempat_lahir'] = $wargaEdit['tempat_lahir'];
+                    }
+                    if (empty($pejabatEdit['tanggal_lahir']) && $wargaEdit['tanggal_lahir_sql'] !== null) {
+                        $pejabatEdit['tanggal_lahir'] = $wargaEdit['tanggal_lahir_sql'];
+                    }
+                    if (trim((string) ($pejabatEdit['jenis_kelamin'] ?? '')) === '' && $wargaEdit['jenis_kelamin'] !== '') {
+                        $pejabatEdit['jenis_kelamin'] = $wargaEdit['jenis_kelamin'];
+                    }
+                    if (trim((string) ($pejabatEdit['no_hp'] ?? '')) === '' && $wargaEdit['no_hp'] !== '') {
+                        $pejabatEdit['no_hp'] = $wargaEdit['no_hp'];
+                    }
                 }
             }
         }
@@ -723,7 +1177,8 @@ class WilayahController extends BaseController
     }
 
     /**
-     * Menyimpan penetapan baru atau pembaruan SK Kepala Wilayah dan menyinkronkannya ke tabel dusun.
+     * Menyimpan penetapan baru atau pembaruan SK Kepala Wilayah dengan anti-duplikat NIK
+     * dan penarikan penuh biodata penduduk agar sinkron dengan modul Perangkat Desa.
      */
     public function simpanKepalaWilayah()
     {
@@ -734,10 +1189,10 @@ class WilayahController extends BaseController
         $db = \Config\Database::connect();
         $this->pastikanTabelWilayah($db);
 
-        $excel       = new ExcelPendudukService();
-        $id          = (int) ($this->request->getPost('id') ?? 0);
-        $idDusun     = (int) ($this->request->getPost('id_dusun') ?? 0);
-        $dusun       = $idDusun > 0 ? $db->table('dusun')->where('id', $idDusun)->get()->getRowArray() : null;
+        $excel   = new ExcelPendudukService();
+        $id      = (int) ($this->request->getPost('id') ?? 0);
+        $idDusun = (int) ($this->request->getPost('id_dusun') ?? 0);
+        $dusun   = $idDusun > 0 ? $db->table('dusun')->where('id', $idDusun)->get()->getRowArray() : null;
 
         if (! $dusun) {
             return redirect()->back()->withInput()->with('error', 'Pilih wilayah dusun yang valid terlebih dahulu.');
@@ -748,7 +1203,25 @@ class WilayahController extends BaseController
             return redirect()->back()->withInput()->with('error', 'NIK wajib terdiri dari 16 digit angka.');
         }
 
-        $namaLengkap = $excel->formatNamaGelar((string) $this->request->getPost('nama_lengkap'));
+        $statusAktif = $this->request->getPost('aktif') === '0' ? 0 : 1;
+
+        if ($statusAktif === 1) {
+            $duplikatNik = $this->cekJabatanAktifByNik($db, $nik, $id, $id > 0 ? $idDusun : 0);
+            if ($duplikatNik !== null) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'NIK ' . $nik . ' sudah terdaftar aktif pada jabatan ' . $duplikatNik['nama_jabatan'] . ' atas nama ' . $duplikatNik['nama_lengkap'] . '. Satu NIK tidak boleh merangkap 2 jabatan.'
+                );
+            }
+        }
+
+        // Tarik seluruh biodata penduduk berdasarkan NIK
+        $warga       = $this->cariPendudukByNik($db, $nik);
+        $namaInput   = trim((string) $this->request->getPost('nama_lengkap'));
+        $namaLengkap = $namaInput !== ''
+            ? $excel->formatNamaGelar($namaInput)
+            : ($warga['nama_lengkap'] ?? '');
+
         if ($namaLengkap === '') {
             return redirect()->back()->withInput()->with('error', 'Nama lengkap pejabat wajib diisi.');
         }
@@ -759,20 +1232,34 @@ class WilayahController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Format Tanggal SK wajib dd/mm/yyyy yang valid.');
         }
 
-        $sebutanKadus = trim((string) pengaturan_desa('sebutan_kepala_dusun', 'Kepala Dusun')) ?: 'Kepala Dusun';
+        $sebutanKadus  = trim((string) pengaturan_desa('sebutan_kepala_dusun', 'Kepala Dusun')) ?: 'Kepala Dusun';
         $jabatanCustom = trim((string) $this->request->getPost('jabatan'));
         $jabatanFinal  = $jabatanCustom !== '' ? $jabatanCustom : trim($sebutanKadus . ' ' . $dusun['nama_dusun']);
 
-        $noHp        = (string) preg_replace('/[^0-9+]/', '', (string) $this->request->getPost('no_hp'));
-        $nipNiap     = trim((string) $this->request->getPost('nip_niap'));
-        $nomorSk     = trim((string) $this->request->getPost('nomor_sk'));
-        $masaJabatan = trim((string) $this->request->getPost('masa_jabatan'));
-        $statusAktif = $this->request->getPost('aktif') === '0' ? 0 : 1;
-        $sekarang    = date('Y-m-d H:i:s');
+        $noHpInput = (string) preg_replace('/[^0-9+]/', '', (string) $this->request->getPost('no_hp'));
+        $noHp      = $noHpInput !== '' ? $noHpInput : ($warga['no_hp'] ?? '');
 
-        $warga = $db->tableExists('penduduk')
-            ? $db->table('penduduk')->where('nik', $nik)->get()->getRowArray()
-            : null;
+        // Lengkapi biodata dari input form jika ada, jika kosong otomatis ditarik penuh dari database penduduk
+        $tempatLahirInput = trim((string) ($this->request->getPost('tempat_lahir') ?? ''));
+        $tempatLahir      = $tempatLahirInput !== '' ? $tempatLahirInput : ($warga['tempat_lahir'] ?? '');
+
+        $tglLahirInput = trim((string) ($this->request->getPost('tanggal_lahir') ?? ''));
+        $tglLahirSql   = $tglLahirInput !== '' ? $this->konversiTanggalKeDb($tglLahirInput) : ($warga['tanggal_lahir_sql'] ?? null);
+
+        $jkInput      = strtoupper(trim((string) ($this->request->getPost('jenis_kelamin') ?? '')));
+        $jenisKelamin = in_array($jkInput, ['L', 'P'], true) ? $jkInput : ($warga['jenis_kelamin'] ?? '');
+
+        $pendInput  = trim((string) ($this->request->getPost('pendidikan_terakhir') ?? ''));
+        $pendidikan = $pendInput !== '' ? $this->normalisasiPendidikan($pendInput) : ($warga['pendidikan_terakhir'] ?? '');
+
+        $alamatInput = trim((string) ($this->request->getPost('alamat') ?? ''));
+        $alamat      = $alamatInput !== '' ? $alamatInput : (($warga['alamat'] ?? '') !== '' ? $warga['alamat'] : (string) $dusun['nama_dusun']);
+
+        $nipNiap      = trim((string) $this->request->getPost('nip_niap'));
+        $nomorSk      = trim((string) $this->request->getPost('nomor_sk'));
+        $masaJabatan  = trim((string) $this->request->getPost('masa_jabatan'));
+        $sekarang     = date('Y-m-d H:i:s');
+        $kolPerangkat = $db->getFieldNames('perangkat_desa');
 
         // Jika status diset Aktif, nonaktifkan pejabat kepala dusun sebelumnya pada dusun yang sama agar riwayat tetap rapi
         if ($statusAktif === 1) {
@@ -797,18 +1284,32 @@ class WilayahController extends BaseController
             'nip_niap'            => $nipNiap !== '' ? $nipNiap : null,
             'nik'                 => $nik,
             'nama_lengkap'        => $namaLengkap,
-            'tempat_lahir'        => $warga['tempat_lahir'] ?? null,
-            'tanggal_lahir'       => (! empty($warga['tanggal_lahir']) && $warga['tanggal_lahir'] !== '0000-00-00') ? $warga['tanggal_lahir'] : null,
-            'jenis_kelamin'       => $warga['jenis_kelamin'] ?? null,
-            'pendidikan_terakhir' => $warga['pendidikan_kk'] ?? ($warga['pendidikan_terakhir'] ?? null),
+            'tempat_lahir'        => $tempatLahir !== '' ? $tempatLahir : null,
+            'tanggal_lahir'       => $tglLahirSql,
+            'jenis_kelamin'       => $jenisKelamin !== '' ? $jenisKelamin : null,
+            'pendidikan_terakhir' => $pendidikan !== '' ? $pendidikan : null,
             'no_hp'               => $noHp !== '' ? $noHp : null,
-            'alamat'              => $warga['alamat_sekarang'] ?? $dusun['nama_dusun'],
+            'alamat'              => $alamat !== '' ? $alamat : null,
             'nomor_sk'            => $nomorSk !== '' ? $nomorSk : null,
             'tanggal_sk'          => $tglSkDb,
             'masa_jabatan'        => $masaJabatan !== '' ? $masaJabatan : null,
             'aktif'               => $statusAktif,
             'updated_at'          => $sekarang,
         ];
+
+        // Selaraskan kolom tambahan milik modul PerangkatController apabila tersedia
+        if (in_array('kelompok', $kolPerangkat, true)) {
+            $payload['kelompok'] = 'kewilayahan';
+        }
+        if (in_array('kode_jabatan', $kolPerangkat, true)) {
+            $payload['kode_jabatan'] = 'kepala_dusun';
+        }
+        if (in_array('nama_jabatan', $kolPerangkat, true)) {
+            $payload['nama_jabatan'] = $jabatanFinal;
+        }
+        if (in_array('bisa_ttd_surat', $kolPerangkat, true) && $id === 0) {
+            $payload['bisa_ttd_surat'] = 0;
+        }
 
         if ($id > 0) {
             $db->table('perangkat_desa')->where('id', $id)->update($payload);
