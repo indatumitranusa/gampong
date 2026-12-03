@@ -14,6 +14,7 @@ $perangkat     = perangkat_login();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?= $this->include('partials/_favicon') ?>
     <title><?= esc($judul_halaman) ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
     <style>
         @page {

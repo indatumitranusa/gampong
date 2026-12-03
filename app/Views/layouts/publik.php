@@ -219,15 +219,15 @@ $sebutanKepala = pengaturan_desa('sebutan_kepala_desa', 'Kepala Desa');
                 <div class="kaki-daftar">
                     <div class="kaki-kontak-item">
                         <span data-ikon="lokasi" class="ikon-kecil"></span>
-                        <span><?= esc(pengaturan_desa('alamat_kantor', '')) ?>, Kec. <?= esc(pengaturan_desa('nama_kecamatan', '')) ?>, Kab. <?= esc(pengaturan_desa('nama_kabupaten', '')) ?>, Prov. <?= esc(pengaturan_desa('nama_provinsi', '')) ?> <?= esc(pengaturan_desa('kode_pos', '')) ?></span>
+                        <span><?= esc(pengaturan_desa('alamat_kantor', '')) ?> <?= esc(pengaturan_desa('kode_pos', '')) ?></span>
                     </div>
                     <div class="kaki-kontak-item">
                         <span data-ikon="telepon" class="ikon-kecil"></span>
-                        <span><?= esc(pengaturan_desa('telepon_kantor', '-')) ?></span>
+                        <span><?= esc(pengaturan_desa('telepon_kantor', '')) ?><?= esc(pengaturan_desa('telepon_desa', '')) ?></span>
                     </div>
                     <div class="kaki-kontak-item">
                         <span data-ikon="email" class="ikon-kecil"></span>
-                        <span><?= esc(pengaturan_desa('email_kantor', '-')) ?></span>
+                        <span><?= esc(pengaturan_desa('email_kantor', '')) ?><?= esc(pengaturan_desa('email_desa', '')) ?></span>
                     </div>
                     <div class="kaki-kontak-item">
                         <span data-ikon="jam" class="ikon-kecil"></span>
@@ -238,11 +238,11 @@ $sebutanKepala = pengaturan_desa('sebutan_kepala_desa', 'Kepala Desa');
         </div>
 
         <div class="kaki-bawah">
-            <div>&copy; <?= date('Y') ?> Pemerintah <?= esc($sebutanDesa . ' ' . $namaDesa) ?>. Hak Cipta Dilindungi Undang-Undang.</div>
+            <div>&copy; <?= date('Y') ?> <?= esc($sebutanDesa . ' ' . $namaDesa) ?>. Hak Cipta Dilindungi Undang-Undang.</div>
             <div class="kaki-bawah-tautan">
-                <a href="<?= site_url('login') ?>">Portal Warga</a>
+                Di Tenagai Oleh
                 <span>&bull;</span>
-                <a href="<?= site_url('admin/login') ?>">Administrasi Perangkat</a>
+                <a href="https://indatumitranusa.com" target="_blank" rel="noopener noreferrer">PT. Indatu Mitra Nusa</a>
             </div>
         </div>
     </div>

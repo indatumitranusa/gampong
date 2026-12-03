@@ -128,6 +128,7 @@ $jumlahJiwaRekap = isset($totalJiwa) ? (int) $totalJiwa : (int) array_sum(array_
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?= $this->include('partials/_favicon') ?>
     <title><?= esc($judul_halaman ?? 'Cetak Rekapitulasi Kartu Keluarga') ?> - <?= esc($namaDesaCap) ?></title>
     <style>
         @page {

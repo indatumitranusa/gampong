@@ -30,7 +30,6 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->get('penduduk/cetak', 'Admin\KependudukanController::cetakLaporan');
         $routes->get('cek-nik', 'Admin\KependudukanController::cekNik');
         $routes->get('cek-kk', 'Admin\KependudukanController::cekKk');
-        $routes->get('penduduk/ekspor-excel', 'Admin\KependudukanController::eksporExcel');
         $routes->get('penduduk/import', 'Admin\KependudukanController::importForm');
         $routes->get('penduduk/import/template', 'Admin\KependudukanController::unduhTemplateImport');
         $routes->post('penduduk/import/pratinjau', 'Admin\KependudukanController::pratinjauImport');
@@ -52,13 +51,46 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->get('mutasi/cetak', 'Admin\KependudukanController::cetakMutasi');
         $routes->get('mutasi/cari-warga', 'Admin\KependudukanController::cariWargaMutasi');
     });
-            // Pengaturan Desa / Gampong
-        $routes->get('pengaturan-desa', 'Admin\PengaturanDesaController::index');
-        $routes->post('pengaturan-desa/simpan', 'Admin\PengaturanDesaController::simpan');
-        $routes->post('pengaturan-desa/hapus-logo/(:segment)', 'Admin\PengaturanDesaController::hapusLogo/$1');
+    // Modul Wilayah & Kepala Wilayah (Kepala Dusun / Ulee Jurong / Kepala Lingkungan)
+    $routes->get('wilayah', 'Admin\WilayahController::index');
+    $routes->get('wilayah/cari-warga', 'Admin\WilayahController::cariWarga');
+    $routes->get('wilayah/tambah', 'Admin\WilayahController::tambah');
+    $routes->post('wilayah/simpan', 'Admin\WilayahController::simpan');
+    $routes->get('wilayah/ubah/(:num)', 'Admin\WilayahController::ubah/$1');
+    $routes->post('wilayah/perbarui/(:num)', 'Admin\WilayahController::perbarui/$1');
+    $routes->post('wilayah/hapus/(:num)', 'Admin\WilayahController::hapus/$1');
+
+    // Sub-modul Penetapan & SK Kepala Wilayah
+    $routes->get('wilayah/kepala-wilayah', 'Admin\WilayahController::kepalaWilayah');
+    $routes->post('wilayah/kepala-wilayah/simpan', 'Admin\WilayahController::simpanKepalaWilayah');
+    $routes->post('wilayah/kepala-wilayah/hapus/(:num)', 'Admin\WilayahController::hapusKepalaWilayah/$1');
+
+    // Pengaturan Desa / Gampong
+    $routes->get('pengaturan-desa', 'Admin\PengaturanDesaController::index');
+    $routes->post('pengaturan-desa/simpan', 'Admin\PengaturanDesaController::simpan');
+    $routes->post('pengaturan-desa/hapus-logo/(:segment)', 'Admin\PengaturanDesaController::hapusLogo/$1');
+
+    // Pelayanan Surat & Arsip Surat Keluar
+    $routes->get('surat', 'Admin\SuratController::index');
+    $routes->get('surat/buat', 'Admin\SuratController::buat');
+    $routes->post('surat/simpan', 'Admin\SuratController::simpan');
+    $routes->get('surat/ubah/(:num)', 'Admin\SuratController::ubah/$1');
+    $routes->post('surat/perbarui/(:num)', 'Admin\SuratController::perbarui/$1');
+    $routes->get('surat/cetak/(:num)', 'Admin\SuratController::cetak/$1');
+    $routes->post('surat/batalkan/(:num)', 'Admin\SuratController::batalkan/$1');
+    $routes->post('surat/hapus/(:num)', 'Admin\SuratController::hapus/$1');
+    $routes->get('surat/cari-warga', 'Admin\SuratController::cariWarga');
+    $routes->get('surat/jenis', 'Admin\SuratController::jenisSurat');
+    $routes->post('surat/jenis/simpan', 'Admin\SuratController::simpanJenisSurat');
+    $routes->post('surat/jenis/toggle/(:num)', 'Admin\SuratController::toggleJenisSurat/$1');
+    $routes->get('surat/pengaturan', 'Admin\SuratController::pengaturanSurat');
+    $routes->post('surat/pengaturan/simpan', 'Admin\SuratController::simpanPengaturanSurat');
 });
 
 // Area Terlindungi Warga
 $routes->group('warga', ['filter' => 'wargaAuth'], static function ($routes) {
     $routes->get('beranda', 'Warga\BerandaController::index');
 });
+
+// Verifikasi Keaslian Surat via Kode QR
+$routes->get('verifikasi-surat/(:segment)', 'Admin\SuratController::verifikasiPublik/$1');

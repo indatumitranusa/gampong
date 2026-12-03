@@ -1,6 +1,6 @@
 <?php
 $admin        = perangkat_login();
-$segmenAktif  = uri_string();
+$segmenAktif  = trim(uri_string(), '/');
 $sebutanDesa  = pengaturan_desa('sebutan_desa', 'Desa');
 $namaDesa     = pengaturan_desa('nama_desa', '');
 $isSuperAdmin = (int) ($admin['super_admin'] ?? 0) === 1;
@@ -38,6 +38,28 @@ $inisialLogin    = strtoupper(
     <title><?= esc($judul_halaman ?? 'Administrasi') ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css?v=' . $versiCss) ?>">
     <style>
+        @media (max-width: 992px) {
+            html,
+            body {
+                height: auto !important;
+                min-height: 100% !important;
+                overflow-x: hidden !important;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+            }
+            .panel-pembungkus,
+            .panel-utama,
+            .panel-konten {
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            .sidebar-overlay:not(.terbuka):not(.aktif) {
+                display: none !important;
+                pointer-events: none !important;
+            }
+        }
         input.form-kontrol:not(.input-kapital):not([data-kapital]),
         textarea.form-kontrol:not(.input-kapital):not([data-kapital]) {
             text-transform: none !important;
@@ -242,30 +264,38 @@ $inisialLogin    = strtoupper(
             <!-- Kelompok 2: Pelayanan & Program -->
             <?php if (punya_akses_modul('surat') || punya_akses_modul('buku_administrasi') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses_modul('pengaduan') || punya_akses_modul('event')) : ?>
                 <div class="sidebar-grup-judul">Pelayanan &amp; Program</div>
-
                 <?php if (punya_akses_modul('surat')) : ?>
-                    <div class="sidebar-grup-item">
-                        <button type="button" class="sidebar-induk" data-toggle-sidebar-sub aria-expanded="false">
+                    <?php
+                    $isSuratAktif    = str_starts_with($segmenAktif, 'admin/surat');
+                    $isBuatAktif     = str_starts_with($segmenAktif, 'admin/surat/buat') || str_starts_with($segmenAktif, 'admin/surat/ubah');
+                    $isArsipAktif    = ($segmenAktif === 'admin/surat');
+                    $isTemplateAktif = str_starts_with($segmenAktif, 'admin/surat/jenis');
+                    $isAturAktif     = str_starts_with($segmenAktif, 'admin/surat/pengaturan');
+                    ?>
+                    <div class="sidebar-grup-item <?= $isSuratAktif ? 'terbuka aktif' : '' ?>">
+                        <button type="button" class="sidebar-induk <?= $isSuratAktif ? 'aktif' : '' ?>" data-toggle-sidebar-sub aria-expanded="<?= $isSuratAktif ? 'true' : 'false' ?>">
                             <span class="sidebar-induk-kiri">
                                 <span data-ikon="surat"></span>
                                 <span>Pelayanan Surat</span>
                             </span>
                             <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
                         </button>
-                        <div class="sidebar-submenu">
-                            <?php if (punya_akses('surat', 'buat') || punya_akses('surat', 'lihat')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Buat Surat untuk penerbitan dan verifikasi permohonan surat warga akan dibangun pada tahap pelayanan surat." class="sidebar-sublink">Buat Surat</a>
+                        <div class="sidebar-submenu <?= $isSuratAktif ? 'terbuka' : '' ?>">
+                            <?php if (punya_akses('surat', 'buat') || punya_akses('surat', 'tambah')) : ?>
+                                <a href="<?= site_url('admin/surat/buat') ?>" class="sidebar-sublink <?= $isBuatAktif ? 'aktif' : '' ?>">Buat Surat</a>
                             <?php endif; ?>
-                            <?php if (punya_akses('surat', 'template')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Template Surat untuk penyusunan format naskah dan variabel otomatis NIK akan dibangun pada tahap pelayanan surat." class="sidebar-sublink">Template Surat</a>
+                            <?php if (punya_akses('surat', 'lihat') || punya_akses('surat', 'buat')) : ?>
+                                <a href="<?= site_url('admin/surat') ?>" class="sidebar-sublink <?= $isArsipAktif ? 'aktif' : '' ?>">Arsip Surat Keluar</a>
                             <?php endif; ?>
-                            <?php if (punya_akses('surat', 'pengaturan')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Pengaturan Surat untuk kop surat resmi, penomoran otomatis, dan tanda tangan QR akan dibangun pada tahap pelayanan surat." class="sidebar-sublink">Pengaturan Surat</a>
+                            <?php if (punya_akses('surat', 'template') || punya_akses('surat', 'ubah')) : ?>
+                                <a href="<?= site_url('admin/surat/jenis') ?>" class="sidebar-sublink <?= $isTemplateAktif ? 'aktif' : '' ?>">Template Surat</a>
+                            <?php endif; ?>
+                            <?php if (punya_akses('surat', 'pengaturan') || punya_akses('surat', 'ubah')) : ?>
+                                <a href="<?= site_url('admin/surat/pengaturan') ?>" class="sidebar-sublink <?= $isAturAktif ? 'aktif' : '' ?>">Pengaturan Surat</a>
                             <?php endif; ?>
                         </div>
                     </div>
                 <?php endif; ?>
-
                 <?php if (punya_akses('buku_administrasi', 'lihat')) : ?>
                     <a href="#" data-tahap-berikutnya="Modul Buku Administrasi <?= esc($sebutanDesa) ?> sesuai standar Permendagri (Buku Peraturan, Keputusan, Inventaris, Aparat, Tanah Kas, Agenda, Ekspedisi, dan Buku Induk Penduduk) akan dibangun pada tahap berikutnya." class="sidebar-link">
                         <span data-ikon="buku"></span>
@@ -340,11 +370,30 @@ $inisialLogin    = strtoupper(
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses('pengaturan_wilayah', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Pengaturan Wilayah untuk mengelola pembagian wilayah administratif dusun, lorong, RT/RW, serta kepala wilayahnya akan dibangun pada tahap pengaturan." class="sidebar-link">
-                        <span data-ikon="wilayah"></span>
-                        <span>Pengaturan Wilayah</span>
-                    </a>
+                <?php if (punya_akses_modul('pengaturan_wilayah') || punya_akses('pengaturan_wilayah', 'lihat')) : ?>
+                    <?php
+                    $sebutanKadusMenu   = trim((string) pengaturan_desa('sebutan_kepala_dusun', 'Kepala Dusun')) ?: 'Kepala Dusun';
+                    $isWilayahAktif     = str_starts_with($segmenAktif, 'admin/wilayah');
+                    $isKepalaWilAktif   = str_starts_with($segmenAktif, 'admin/wilayah/kepala-wilayah');
+                    $isDataDusunAktif   = $isWilayahAktif && ! $isKepalaWilAktif;
+                    ?>
+                    <div class="sidebar-grup-item <?= $isWilayahAktif ? 'terbuka aktif' : '' ?>">
+                        <button type="button" class="sidebar-induk <?= $isWilayahAktif ? 'aktif' : '' ?>" data-toggle-sidebar-sub aria-expanded="<?= $isWilayahAktif ? 'true' : 'false' ?>">
+                            <span class="sidebar-induk-kiri">
+                                <span data-ikon="wilayah"></span>
+                                <span>Pengaturan Wilayah</span>
+                            </span>
+                            <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
+                        </button>
+                        <div class="sidebar-submenu <?= $isWilayahAktif ? 'terbuka' : '' ?>">
+                            <a href="<?= site_url('admin/wilayah') ?>" class="sidebar-sublink <?= $isDataDusunAktif ? 'aktif' : '' ?>">
+                                Data Wilayah &amp; Dusun
+                            </a>
+                            <a href="<?= site_url('admin/wilayah/kepala-wilayah') ?>" class="sidebar-sublink <?= $isKepalaWilAktif ? 'aktif' : '' ?>">
+                                <?= esc($sebutanKadusMenu) ?>
+                            </a>
+                        </div>
+                    </div>
                 <?php endif; ?>
 
                 <?php if (punya_akses('pengaturan_notifikasi', 'lihat')) : ?>
@@ -794,7 +843,6 @@ $inisialLogin    = strtoupper(
 
     if (!panelKonten) return;
 
-    // Simpan cache SVG dari seluruh ikon yang sudah dirender app.js saat load pertama
     function rekamCacheIkon(root) {
         (root || document).querySelectorAll('[data-ikon]').forEach(function (el) {
             const nama = el.getAttribute('data-ikon');
@@ -804,7 +852,6 @@ $inisialLogin    = strtoupper(
         });
     }
 
-    // Isi ulang SVG pada elemen [data-ikon] yang kosong atau baru dimuat via AJAX
     function hidrasiIkonBaru(root) {
         rekamCacheIkon(document);
         if (typeof window.renderIkon === 'function') {
@@ -845,6 +892,13 @@ $inisialLogin    = strtoupper(
         const overlay = document.getElementById('sidebarOverlay');
         if (sidebar) sidebar.classList.remove('terbuka', 'aktif');
         if (overlay) overlay.classList.remove('terbuka', 'aktif');
+        document.documentElement.classList.remove('kunci-gulir', 'sidebar-terbuka', 'no-scroll', 'overflow-hidden');
+        document.body.classList.remove('kunci-gulir', 'sidebar-terbuka', 'no-scroll', 'overflow-hidden');
+        document.documentElement.style.overflow = '';
+        document.body.style.overflow = '';
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.width = '';
     }
 
     function perbaruiMenuAktif(urlTujuan) {
@@ -854,6 +908,12 @@ $inisialLogin    = strtoupper(
         } catch (e) {
             return;
         }
+
+        document.querySelectorAll('.sidebar-nav .sidebar-grup-item').forEach(function (grup) {
+            grup.classList.remove('aktif');
+            const induk = grup.querySelector('.sidebar-induk');
+            if (induk) induk.classList.remove('aktif');
+        });
 
         document.querySelectorAll('.sidebar-nav .sidebar-link, .sidebar-nav .sidebar-sublink').forEach(function (link) {
             const href = link.getAttribute('href');
@@ -868,25 +928,31 @@ $inisialLogin    = strtoupper(
                 return;
             }
 
-            const cocokExact  = pathAktif === pathMenu;
-            const cocokPrefix = !pathMenu.endsWith('/admin/dashboard') && pathAktif.startsWith(pathMenu + '/');
-            const aktif       = cocokExact || cocokPrefix;
+            const isSublink       = link.classList.contains('sidebar-sublink');
+            const cocokExact      = pathAktif === pathMenu;
+            const cocokUbah       = pathMenu.endsWith('/admin/surat/buat') && pathAktif.startsWith(pathMenu.replace(/\/buat$/, '/ubah'));
+            const cocokWilayahSub = pathMenu.endsWith('/admin/wilayah') && (pathAktif === pathMenu || pathAktif.startsWith(pathMenu + '/tambah') || pathAktif.startsWith(pathMenu + '/ubah'));
+            const cocokPrefix     = !isSublink && !pathMenu.endsWith('/admin/dashboard') && pathAktif.startsWith(pathMenu + '/');
+            const aktif           = cocokExact || cocokUbah || cocokWilayahSub || cocokPrefix;
 
             link.classList.toggle('aktif', aktif);
 
-            if (aktif && link.classList.contains('sidebar-sublink')) {
+            if (aktif && isSublink) {
                 const grupItem = link.closest('.sidebar-grup-item');
                 if (grupItem) {
+                    grupItem.classList.add('terbuka', 'aktif');
                     const tombolInduk = grupItem.querySelector('[data-toggle-sidebar-sub]');
                     const submenu     = grupItem.querySelector('.sidebar-submenu');
-                    if (tombolInduk) tombolInduk.setAttribute('aria-expanded', 'true');
+                    if (tombolInduk) {
+                        tombolInduk.classList.add('aktif');
+                        tombolInduk.setAttribute('aria-expanded', 'true');
+                    }
                     if (submenu) submenu.classList.add('terbuka');
                 }
             }
         });
     }
 
-    // Jalankan ulang semua <script> di dalam konten baru termasuk listener DOMContentLoaded
     function jalankanSkripDalamKonten(wadah) {
         const skripList = Array.from(wadah.querySelectorAll('script'));
         if (skripList.length === 0) return;
@@ -943,12 +1009,12 @@ $inisialLogin    = strtoupper(
 
         if (urlObj.origin !== window.location.origin) return false;
 
-        // Jangan cegat unduhan file biner atau halaman cetak khusus
         const pathLower = urlObj.pathname.toLowerCase();
         if (
             pathLower.includes('/ekspor-excel') ||
             pathLower.includes('/import/template') ||
             pathLower.endsWith('/cetak') ||
+            pathLower.includes('/cetak/') ||
             pathLower.endsWith('.xlsx') ||
             pathLower.endsWith('.pdf') ||
             pathLower.endsWith('.csv')
@@ -994,7 +1060,6 @@ $inisialLogin    = strtoupper(
             const docBaru    = parser.parseFromString(htmlTeks, 'text/html');
             const kontenBaru = docBaru.querySelector('#panelKontenUtama') || docBaru.querySelector('.panel-konten');
 
-            // Jika sesi habis (dialihkan ke halaman login), lakukan redirect penuh
             if (!kontenBaru) {
                 window.location.href = respon.url || urlTujuan;
                 return;
@@ -1033,7 +1098,6 @@ $inisialLogin    = strtoupper(
         }
     }
 
-    // Tangkap klik pada semua tautan menu sidebar maupun tombol/tautan di dalam panel konten
     document.addEventListener('click', function (e) {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
             return;
@@ -1050,7 +1114,6 @@ $inisialLogin    = strtoupper(
         muatHalamanTanpaReload(link.href, true);
     });
 
-    // Tangkap form filter/pencarian (method="get") di dalam area konten agar tidak reload
     document.addEventListener('submit', function (e) {
         const form = e.target;
         if (!form || !form.closest('.panel-konten')) return;
@@ -1065,7 +1128,6 @@ $inisialLogin    = strtoupper(
         muatHalamanTanpaReload(actionUrl.toString(), true);
     });
 
-    // Tangani tombol Back / Forward pada browser
     window.addEventListener('popstate', function () {
         muatHalamanTanpaReload(window.location.href, false);
     });
@@ -1074,6 +1136,637 @@ $inisialLogin    = strtoupper(
         hidrasiIkonBaru(document);
         window.history.replaceState({ pjaxUrl: window.location.href }, document.title, window.location.href);
     });
+})();
+</script>
+<?php
+$flashToastList = [];
+$petaFlash = [
+    'sukses'     => 'sukses',
+    'success'    => 'sukses',
+    'error'      => 'error',
+    'gagal'      => 'error',
+    'warning'    => 'peringatan',
+    'peringatan' => 'peringatan',
+    'info'       => 'info',
+];
+
+foreach ($petaFlash as $kunciFlash => $jenisToast) {
+    $isiFlash = session()->getFlashdata($kunciFlash);
+    if (! empty($isiFlash)) {
+        if (is_array($isiFlash)) {
+            foreach ($isiFlash as $itemPesan) {
+                if (trim((string) $itemPesan) !== '') {
+                    $flashToastList[] = [
+                        'jenis' => $jenisToast,
+                        'pesan' => (string) $itemPesan,
+                    ];
+                }
+            }
+        } elseif (trim((string) $isiFlash) !== '') {
+            $flashToastList[] = [
+                'jenis' => $jenisToast,
+                'pesan' => (string) $isiFlash,
+            ];
+        }
+    }
+}
+?>
+
+<!-- Komponen Global: Toast Notifikasi & Modal Konfirmasi Admin -->
+<style>
+    /* Wadah Toast Notifikasi */
+    .adm-toast-container {
+        position: fixed;
+        top: 18px;
+        right: 18px;
+        z-index: 10050;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: min(390px, calc(100vw - 32px));
+        pointer-events: none;
+    }
+    .adm-toast {
+        pointer-events: auto;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left-width: 4px;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.18);
+        overflow: hidden;
+        opacity: 0;
+        transform: translateX(18px);
+        transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .adm-toast.tampil {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    .adm-toast.sukses { border-left-color: #0f766e; }
+    .adm-toast.error { border-left-color: #dc2626; }
+    .adm-toast.peringatan { border-left-color: #d97706; }
+    .adm-toast.info { border-left-color: #2563eb; }
+
+    .adm-toast-isi {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+        padding: 13px 14px 12px;
+    }
+    .adm-toast-ikon {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+    }
+    .adm-toast.sukses .adm-toast-ikon { background: #f0fdfa; color: #0f766e; }
+    .adm-toast.error .adm-toast-ikon { background: #fef2f2; color: #dc2626; }
+    .adm-toast.peringatan .adm-toast-ikon { background: #fffbeb; color: #d97706; }
+    .adm-toast.info .adm-toast-ikon { background: #eff6ff; color: #2563eb; }
+
+    .adm-toast-teks {
+        flex: 1;
+        min-width: 0;
+    }
+    .adm-toast-judul {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin-bottom: 2px;
+    }
+    .adm-toast-pesan {
+        font-size: 0.82rem;
+        color: #475569;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+    .adm-toast-tutup {
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        font-size: 1.1rem;
+        line-height: 1;
+        padding: 2px 4px;
+        cursor: pointer;
+        border-radius: 5px;
+    }
+    .adm-toast-tutup:hover {
+        color: #334155;
+        background: #f1f5f9;
+    }
+    .adm-toast-progres {
+        height: 3px;
+        width: 100%;
+        background: #f1f5f9;
+    }
+    .adm-toast-progres-bar {
+        height: 100%;
+        width: 100%;
+        transform-origin: left center;
+        transition: transform linear;
+    }
+    .adm-toast.sukses .adm-toast-progres-bar { background: #0f766e; }
+    .adm-toast.error .adm-toast-progres-bar { background: #dc2626; }
+    .adm-toast.peringatan .adm-toast-progres-bar { background: #d97706; }
+    .adm-toast.info .adm-toast-progres-bar { background: #2563eb; }
+
+    /* Modal Konfirmasi Aksi Terpusat */
+    .adm-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.52);
+        backdrop-filter: blur(2px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 9999;
+        opacity: 0;
+        transition: opacity 0.16s ease;
+    }
+    .adm-modal-backdrop.aktif {
+        display: flex;
+        opacity: 1;
+    }
+    .adm-modal-box {
+        width: 100%;
+        max-width: 430px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        box-shadow: 0 20px 38px -10px rgba(15, 23, 42, 0.28);
+        overflow: hidden;
+        transform: translateY(8px) scale(0.98);
+        transition: transform 0.16s ease;
+    }
+    .adm-modal-backdrop.aktif .adm-modal-box {
+        transform: translateY(0) scale(1);
+    }
+    .adm-modal-body {
+        padding: 22px 22px 18px;
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+    }
+    .adm-modal-ikon {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .adm-modal-ikon.bahaya {
+        background: #fef2f2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+    }
+    .adm-modal-ikon.peringatan {
+        background: #fffbeb;
+        color: #d97706;
+        border: 1px solid #fde68a;
+    }
+    .adm-modal-ikon.utama {
+        background: #f0fdfa;
+        color: #0f766e;
+        border: 1px solid #99f6e4;
+    }
+    .adm-modal-konten {
+        flex: 1;
+        min-width: 0;
+    }
+    .adm-modal-judul {
+        margin: 0 0 6px;
+        font-size: 1rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.35;
+    }
+    .adm-modal-pesan {
+        margin: 0;
+        font-size: 0.86rem;
+        color: #475569;
+        line-height: 1.5;
+        word-break: break-word;
+    }
+    .adm-modal-detail {
+        margin-top: 10px;
+        padding: 8px 11px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 0.81rem;
+        font-weight: 600;
+        color: #1e293b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        word-break: break-word;
+        display: none;
+    }
+    .adm-modal-footer {
+        padding: 12px 22px;
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+    }
+    .adm-modal-btn-batal {
+        padding: 8px 15px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: #334155;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+    .adm-modal-btn-batal:hover {
+        background: #f1f5f9;
+    }
+    .adm-modal-btn-lanjut {
+        padding: 8px 16px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: #ffffff;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+    .adm-modal-btn-lanjut.bahaya { background: #dc2626; }
+    .adm-modal-btn-lanjut.bahaya:hover { background: #b91c1c; }
+    .adm-modal-btn-lanjut.peringatan { background: #d97706; }
+    .adm-modal-btn-lanjut.peringatan:hover { background: #b45309; }
+    .adm-modal-btn-lanjut.utama { background: var(--warna-utama, #0f766e); }
+    .adm-modal-btn-lanjut.utama:hover { opacity: 0.92; }
+</style>
+
+<div id="admToastContainer" class="adm-toast-container" aria-live="polite" aria-atomic="true"></div>
+
+<div id="admModalKonfirmasi" class="adm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="admModalJudul">
+    <div class="adm-modal-box">
+        <div class="adm-modal-body">
+            <div id="admModalIkon" class="adm-modal-ikon peringatan"></div>
+            <div class="adm-modal-konten">
+                <h3 id="admModalJudul" class="adm-modal-judul">Konfirmasi Tindakan</h3>
+                <p id="admModalPesan" class="adm-modal-pesan">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+                <div id="admModalDetail" class="adm-modal-detail"></div>
+            </div>
+        </div>
+        <div class="adm-modal-footer">
+            <button type="button" id="admModalBtnBatal" class="adm-modal-btn-batal">Tutup</button>
+            <button type="button" id="admModalBtnLanjut" class="adm-modal-btn-lanjut peringatan">Ya, Lanjutkan</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    // Pembersih karakter escape JS (\x2F, \u002F, \/, \', \") dan entitas HTML agar terbaca normal
+    function decodeEscapeTeks(str) {
+        if (str === null || typeof str === 'undefined') return '';
+        let hasil = String(str)
+            .replace(/\\x([0-9A-Fa-f]{2})/g, function (_, hex) {
+                return String.fromCharCode(parseInt(hex, 16));
+            })
+            .replace(/\\u([0-9A-Fa-f]{4})/g, function (_, hex) {
+                return String.fromCharCode(parseInt(hex, 16));
+            })
+            .replace(/\\\//g, '/')
+            .replace(/\\'/g, "'")
+            .replace(/\\"/g, '"')
+            .replace(/\\n/g, '\n')
+            .replace(/\\r/g, '')
+            .replace(/\\t/g, ' ')
+            .replace(/\\\\/g, '\\');
+
+        if (hasil.indexOf('&') !== -1) {
+            const penampung = document.createElement('textarea');
+            penampung.innerHTML = hasil;
+            hasil = penampung.value;
+        }
+        return hasil;
+    }
+
+    // 1. Sistem Toast Notifikasi Global
+    const toastContainer = document.getElementById('admToastContainer');
+    const ikonToastMap = {
+        sukses: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+        error: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+        peringatan: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        info: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+    };
+    const judulToastMap = {
+        sukses: 'Berhasil',
+        error: 'Terjadi Kesalahan',
+        peringatan: 'Perhatian',
+        info: 'Informasi'
+    };
+
+    window.tampilkanToast = function (pesan, jenis, judulKustom, durasiMs) {
+        if (!toastContainer || !pesan) return;
+
+        const tipe = ['sukses', 'error', 'peringatan', 'info'].includes(jenis) ? jenis : 'info';
+        const durasi = typeof durasiMs === 'number' ? durasiMs : (tipe === 'error' ? 6000 : 4500);
+        const judulTampil = decodeEscapeTeks(judulKustom || judulToastMap[tipe]);
+        const pesanTampil = decodeEscapeTeks(pesan);
+
+        const toastEl = document.createElement('div');
+        toastEl.className = 'adm-toast ' + tipe;
+        toastEl.setAttribute('role', 'status');
+
+        toastEl.innerHTML =
+            '<div class="adm-toast-isi">' +
+                '<div class="adm-toast-ikon">' + ikonToastMap[tipe] + '</div>' +
+                '<div class="adm-toast-teks">' +
+                    '<div class="adm-toast-judul"></div>' +
+                    '<div class="adm-toast-pesan"></div>' +
+                '</div>' +
+                '<button type="button" class="adm-toast-tutup" aria-label="Tutup notifikasi">&times;</button>' +
+            '</div>' +
+            '<div class="adm-toast-progres"><div class="adm-toast-progres-bar"></div></div>';
+
+        toastEl.querySelector('.adm-toast-judul').textContent = judulTampil;
+        toastEl.querySelector('.adm-toast-pesan').textContent = pesanTampil;
+
+        const barEl = toastEl.querySelector('.adm-toast-progres-bar');
+        const btnTutup = toastEl.querySelector('.adm-toast-tutup');
+
+        let timerTutup = null;
+        let sisaWaktu = durasi;
+        let waktuMulai = Date.now();
+
+        function hapusToast() {
+            clearTimeout(timerTutup);
+            toastEl.classList.remove('tampil');
+            setTimeout(function () {
+                if (toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
+            }, 220);
+        }
+
+        function mulaiTimer() {
+            waktuMulai = Date.now();
+            barEl.style.transitionDuration = sisaWaktu + 'ms';
+            requestAnimationFrame(function () {
+                barEl.style.transform = 'scaleX(0)';
+            });
+            timerTutup = setTimeout(hapusToast, sisaWaktu);
+        }
+
+        function jedaTimer() {
+            clearTimeout(timerTutup);
+            const terpakai = Date.now() - waktuMulai;
+            sisaWaktu = Math.max(400, sisaWaktu - terpakai);
+            const rasio = Math.max(0, Math.min(1, sisaWaktu / durasi));
+            barEl.style.transitionDuration = '0ms';
+            barEl.style.transform = 'scaleX(' + rasio + ')';
+        }
+
+        btnTutup.addEventListener('click', hapusToast);
+        toastEl.addEventListener('mouseenter', jedaTimer);
+        toastEl.addEventListener('mouseleave', mulaiTimer);
+
+        toastContainer.appendChild(toastEl);
+        requestAnimationFrame(function () {
+            toastEl.classList.add('tampil');
+            mulaiTimer();
+        });
+    };
+
+    // 2. Sistem Modal Konfirmasi Terpusat
+    const backdrop  = document.getElementById('admModalKonfirmasi');
+    const ikonEl    = document.getElementById('admModalIkon');
+    const judulEl   = document.getElementById('admModalJudul');
+    const pesanEl   = document.getElementById('admModalPesan');
+    const detailEl  = document.getElementById('admModalDetail');
+    const btnBatal  = document.getElementById('admModalBtnBatal');
+    const btnLanjut = document.getElementById('admModalBtnLanjut');
+
+    if (!backdrop) return;
+
+    let aksiTerjadwal = null;
+
+    const daftarIkonModal = {
+        bahaya: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+        peringatan: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        utama: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/></svg>'
+    };
+
+    function deteksiKonfigurasi(el, pesanMentah) {
+        const pesanBersih  = decodeEscapeTeks(pesanMentah);
+        const judulAttr    = decodeEscapeTeks(el.getAttribute('data-konfirmasi-judul') || '');
+        const detailAttr   = decodeEscapeTeks(el.getAttribute('data-konfirmasi-detail') || '');
+        const tombolAttr   = decodeEscapeTeks(el.getAttribute('data-konfirmasi-tombol') || '');
+
+        const teksGabungan = (
+            (el.getAttribute('data-konfirmasi-jenis') || '') + ' ' +
+            judulAttr + ' ' +
+            pesanBersih + ' ' +
+            (el.textContent || '')
+        ).toLowerCase();
+
+        let jenis = el.getAttribute('data-konfirmasi-jenis');
+        if (!['bahaya', 'peringatan', 'utama'].includes(jenis)) {
+            if (/\b(hapus|delete|permanen|buang|musnah|reset)\b/.test(teksGabungan)) {
+                jenis = 'bahaya';
+            } else if (/\b(batal|batalkan|nonaktif|blokir|tolak|cabut|arsip)\b/.test(teksGabungan)) {
+                jenis = 'peringatan';
+            } else {
+                jenis = 'utama';
+            }
+        }
+
+        let judul = judulAttr;
+        if (!judul) {
+            if (jenis === 'bahaya') {
+                judul = 'Konfirmasi Penghapusan';
+            } else if (/\b(batal|batalkan)\b/.test(teksGabungan)) {
+                judul = 'Konfirmasi Pembatalan';
+            } else if (jenis === 'peringatan') {
+                judul = 'Konfirmasi Perubahan Status';
+            } else {
+                judul = 'Konfirmasi Tindakan';
+            }
+        }
+
+        let labelTombol = tombolAttr;
+        if (!labelTombol) {
+            if (jenis === 'bahaya') {
+                labelTombol = 'Ya, Hapus Data';
+            } else if (/\b(batal|batalkan)\b/.test(teksGabungan)) {
+                labelTombol = 'Ya, Batalkan';
+            } else if (jenis === 'peringatan') {
+                labelTombol = 'Ya, Lanjutkan';
+            } else {
+                labelTombol = 'Ya, Proses';
+            }
+        }
+
+        return {
+            jenis: jenis,
+            judul: judul,
+            pesan: pesanBersih || 'Apakah Anda yakin ingin melanjutkan tindakan ini?',
+            detail: detailAttr,
+            labelTombol: labelTombol
+        };
+    }
+
+    function bukaDialog(konfig, callbackEksekusi) {
+        aksiTerjadwal = callbackEksekusi;
+
+        ikonEl.className = 'adm-modal-ikon ' + konfig.jenis;
+        ikonEl.innerHTML = daftarIkonModal[konfig.jenis] || daftarIkonModal.peringatan;
+
+        judulEl.textContent = konfig.judul;
+        pesanEl.textContent = konfig.pesan;
+
+        if (konfig.detail) {
+            detailEl.textContent = konfig.detail;
+            detailEl.style.display = 'block';
+        } else {
+            detailEl.textContent = '';
+            detailEl.style.display = 'none';
+        }
+
+        btnLanjut.className = 'adm-modal-btn-lanjut ' + konfig.jenis;
+        btnLanjut.textContent = konfig.labelTombol;
+
+        backdrop.classList.add('aktif');
+        btnLanjut.focus();
+    }
+
+    function tutupDialog() {
+        backdrop.classList.remove('aktif');
+        aksiTerjadwal = null;
+    }
+
+    btnBatal.addEventListener('click', tutupDialog);
+    backdrop.addEventListener('click', function (e) {
+        if (e.target === backdrop) tutupDialog();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && backdrop.classList.contains('aktif')) {
+            tutupDialog();
+        }
+    });
+    btnLanjut.addEventListener('click', function () {
+        const jalankan = aksiTerjadwal;
+        tutupDialog();
+        if (typeof jalankan === 'function') {
+            jalankan();
+        }
+    });
+
+    // Otomatis konversi atribut onsubmit/onclick="return confirm('...')" di seluruh modul
+    function migrasiConfirmBawaan(akar) {
+        if (!akar || !akar.querySelectorAll) return;
+
+        akar.querySelectorAll('form[onsubmit]').forEach(function (form) {
+            const attr = form.getAttribute('onsubmit') || '';
+            const cocok = attr.match(/confirm\s*\(\s*(['"])([\s\S]*?)\1\s*\)/);
+            if (cocok) {
+                if (!form.hasAttribute('data-konfirmasi')) {
+                    form.setAttribute('data-konfirmasi', decodeEscapeTeks(cocok[2]));
+                }
+                form.removeAttribute('onsubmit');
+            }
+        });
+
+        akar.querySelectorAll('a[onclick], button[onclick]').forEach(function (el) {
+            const attr = el.getAttribute('onclick') || '';
+            const cocok = attr.match(/confirm\s*\(\s*(['"])([\s\S]*?)\1\s*\)/);
+            if (cocok) {
+                if (!el.hasAttribute('data-konfirmasi')) {
+                    el.setAttribute('data-konfirmasi', decodeEscapeTeks(cocok[2]));
+                }
+                el.removeAttribute('onclick');
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        migrasiConfirmBawaan(document);
+
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+            const observer = new MutationObserver(function (mutasi) {
+                mutasi.forEach(function (m) {
+                    m.addedNodes.forEach(function (node) {
+                        if (node.nodeType === 1) migrasiConfirmBawaan(node);
+                    });
+                });
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        }
+
+        // Tampilkan flashdata sesi otomatis dalam bentuk toast
+        const daftarFlash = <?= json_encode($flashToastList, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+        if (Array.isArray(daftarFlash)) {
+            daftarFlash.forEach(function (item, idx) {
+                setTimeout(function () {
+                    window.tampilkanToast(item.pesan, item.jenis);
+                }, idx * 140);
+            });
+        }
+    });
+
+    // Intersepsi pengiriman form (Hapus, Batalkan, Toggle Status, dll.)
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.dataset.konfirmasiLolos === '1') {
+            delete form.dataset.konfirmasiLolos;
+            return;
+        }
+
+        const submitter = e.submitter || null;
+        const pemicu = (submitter && submitter.hasAttribute('data-konfirmasi')) ? submitter : form;
+        if (!pemicu.hasAttribute('data-konfirmasi')) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const konfig = deteksiKonfigurasi(pemicu, pemicu.getAttribute('data-konfirmasi'));
+        bukaDialog(konfig, function () {
+            if (submitter && submitter.name) {
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = submitter.name;
+                hidden.value = submitter.value;
+                form.appendChild(hidden);
+            }
+            form.dataset.konfirmasiLolos = '1';
+            form.submit();
+        });
+    }, true);
+
+    // Intersepsi klik tautan <a> atau tombol biasa yang memakai data-konfirmasi
+    document.addEventListener('click', function (e) {
+        const el = e.target.closest('a[data-konfirmasi], button[type="button"][data-konfirmasi]');
+        if (!el) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const konfig = deteksiKonfigurasi(el, el.getAttribute('data-konfirmasi'));
+        bukaDialog(konfig, function () {
+            if (el.tagName === 'A' && el.href) {
+                window.location.href = el.href;
+                return;
+            }
+            const targetFormId = el.getAttribute('data-target-form');
+            if (targetFormId) {
+                const targetForm = document.getElementById(targetFormId);
+                if (targetForm) {
+                    targetForm.dataset.konfirmasiLolos = '1';
+                    targetForm.submit();
+                }
+            }
+        });
+    }, true);
 })();
 </script>
 </body>
