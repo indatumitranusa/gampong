@@ -194,23 +194,28 @@ if (! isset($kamusOtoritas['pengaturan_wilayah'])) {
             </thead>
             <tbody>
                 <?php foreach ($kamusOtoritas as $kodeModul => $infoModul) : ?>
-                    <tr>
-                        <td style="color: var(--warna-redup); font-size: 12.5px; white-space: nowrap;">
-                            <?= esc($infoModul['grup']) ?>
-                        </td>
-                        <td><strong><?= esc($infoModul['nama']) ?></strong></td>
-                        <td>
-                            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                                <?php foreach ($infoModul['aksi'] as $kodeAksi => $labelAksi) : ?>
-                                    <?php $diizinkan = punya_akses($kodeModul, $kodeAksi); ?>
-                                    <span class="lencana <?= $diizinkan ? 'lencana-hijau' : 'lencana-abu' ?>">
-                                        <?= esc($labelAksi) ?>: <?= $diizinkan ? 'Ya' : 'Tidak' ?>
-                                    </span>
-                                <?php endforeach; ?>
-                            </div>
-                        </td>
-                    </tr>
+    <?php
+    $grupModul = $infoModul['grup'] ?? 'Umum';
+    $namaModul = $infoModul['nama'] ?? ($infoModul['judul'] ?? ($infoModul['label'] ?? ucwords(str_replace(['_', '-'], ' ', (string) $kodeModul))));
+    $daftarAksi = is_array($infoModul['aksi'] ?? null) ? $infoModul['aksi'] : [];
+    ?>
+    <tr>
+        <td style="color: var(--warna-redup); font-size: 12.5px; white-space: nowrap;">
+            <?= esc($grupModul) ?>
+        </td>
+        <td><strong><?= esc($namaModul) ?></strong></td>
+        <td>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <?php foreach ($daftarAksi as $kodeAksi => $labelAksi) : ?>
+                    <?php $diizinkan = punya_akses($kodeModul, $kodeAksi); ?>
+                    <span class="lencana <?= $diizinkan ? 'lencana-hijau' : 'lencana-abu' ?>">
+                        <?= esc($labelAksi) ?>: <?= $diizinkan ? 'Ya' : 'Tidak' ?>
+                    </span>
                 <?php endforeach; ?>
+            </div>
+        </td>
+    </tr>
+<?php endforeach; ?>
             </tbody>
         </table>
     </div>

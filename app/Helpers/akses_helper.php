@@ -131,14 +131,13 @@ if (! function_exists('daftar_modul_otoritas')) {
     ],
 ],
 'ppid' => [
-    'grup'  => 'Pelayanan & Program',
-    'label' => 'PPID (Informasi Publik)',
-    'aksi'  => [
+    'grup' => 'Publikasi & Informasi',
+    'nama' => 'PPID & Informasi Publik',
+    'aksi' => [
         'lihat'  => 'Lihat',
         'tambah' => 'Tambah',
         'ubah'   => 'Ubah',
         'hapus'  => 'Hapus',
-        'kelola' => 'Kelola',
     ],
 ],
             'pengaduan' => [
