@@ -110,6 +110,31 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->get('buku-administrasi/cetak/(:segment)', 'Admin\BukuAdministrasiController::cetak/$1');
     $routes->get('buku-administrasi/ekspor-excel/(:segment)', 'Admin\BukuAdministrasiController::eksporExcel/$1');
 
+    $routes->group('bansos', ['namespace' => 'App\Controllers\Admin'], static function ($routes) {
+    $routes->get('/', 'BansosController::index');
+
+    // Program Bansos
+    $routes->get('program', 'BansosController::program');
+    $routes->get('program/tambah', 'BansosController::tambahProgram');
+    $routes->post('program/simpan', 'BansosController::simpanProgram');
+    $routes->get('program/ubah/(:num)', 'BansosController::ubahProgram/$1');
+    $routes->post('program/perbarui/(:num)', 'BansosController::perbaruiProgram/$1');
+    $routes->post('program/hapus/(:num)', 'BansosController::hapusProgram/$1');
+
+    // Bansos Warga
+    $routes->get('warga', 'BansosController::warga');
+    $routes->get('warga/tambah', 'BansosController::tambahWarga');
+    $routes->post('warga/simpan', 'BansosController::simpanWarga');
+    $routes->get('warga/ubah/(:num)', 'BansosController::ubahWarga/$1');
+    $routes->post('warga/perbarui/(:num)', 'BansosController::perbaruiWarga/$1');
+    $routes->post('warga/hapus/(:num)', 'BansosController::hapusWarga/$1');
+    $routes->get('warga/cari-penduduk', 'BansosController::cariPenduduk');
+    $routes->get('warga/ekspor-excel', 'BansosController::eksporExcelWarga');
+    $routes->get('warga/cetak', 'BansosController::cetakWarga');
+    $routes->post('warga/salurkan', 'BansosController::simpanPenyaluran');
+    $routes->post('warga/hapus-salur/(:num)', 'BansosController::hapusPenyaluran/$1');
+});
+
     // Manajemen Perangkat Gampong & Struktur Organisasi
     $routes->get('perangkat', 'Admin\PerangkatController::index');
     $routes->post('perangkat/simpan', 'Admin\PerangkatController::simpan');

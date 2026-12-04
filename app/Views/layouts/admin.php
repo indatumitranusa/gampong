@@ -409,24 +409,29 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
                 <?php endif; ?>
 
                 <?php if (punya_akses_modul('bansos')) : ?>
-                    <div class="sidebar-grup-item">
-                        <button type="button" class="sidebar-induk" data-toggle-sidebar-sub aria-expanded="false">
-                            <span class="sidebar-induk-kiri">
-                                <span data-ikon="bansos"></span>
-                                <span>Bansos</span>
-                            </span>
-                            <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
-                        </button>
-                        <div class="sidebar-submenu">
-                            <?php if (punya_akses('bansos', 'program')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Program Bansos untuk mengatur jenis program bantuan beserta ketentuan kriterianya akan dibangun pada tahap modul Bansos." class="sidebar-sublink">Program Bansos</a>
-                            <?php endif; ?>
-                            <?php if (punya_akses('bansos', 'warga') || punya_akses('bansos', 'lihat')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Bansos Warga untuk mencatat daftar warga penerima dan jenis bantuan yang diterima akan dibangun pada tahap modul Bansos." class="sidebar-sublink">Bansos Warga</a>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
+    <?php
+    $isBansosAktif  = str_starts_with($segmenAktif, 'admin/bansos');
+    $isProgramAktif = str_starts_with($segmenAktif, 'admin/bansos/program');
+    $isWargaAktif   = str_starts_with($segmenAktif, 'admin/bansos/warga');
+    ?>
+    <div class="sidebar-grup-item <?= $isBansosAktif ? 'terbuka aktif' : '' ?>">
+        <button type="button" class="sidebar-induk <?= $isBansosAktif ? 'aktif' : '' ?>" data-toggle-sidebar-sub aria-expanded="<?= $isBansosAktif ? 'true' : 'false' ?>">
+            <span class="sidebar-induk-kiri">
+                <span data-ikon="bansos"></span>
+                <span>Bansos</span>
+            </span>
+            <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
+        </button>
+        <div class="sidebar-submenu <?= $isBansosAktif ? 'terbuka' : '' ?>">
+            <?php if (punya_akses('bansos', 'program')) : ?>
+                <a href="<?= site_url('admin/bansos/program') ?>" class="sidebar-sublink <?= $isProgramAktif ? 'aktif' : '' ?>">Program Bansos</a>
+            <?php endif; ?>
+            <?php if (punya_akses('bansos', 'warga') || punya_akses('bansos', 'lihat')) : ?>
+                <a href="<?= site_url('admin/bansos/warga') ?>" class="sidebar-sublink <?= $isWargaAktif ? 'aktif' : '' ?>">Bansos Warga</a>
+            <?php endif; ?>
+        </div>
+    </div>
+<?php endif; ?>
 
                 <?php if (punya_akses('umkm', 'lihat')) : ?>
                     <a href="#" data-tahap-berikutnya="Modul UMKM untuk pendataan pelaku usaha mikro dan jenis usaha masyarakat akan dibangun pada tahap berikutnya." class="sidebar-link">
