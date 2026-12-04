@@ -24,6 +24,8 @@ if ($filterStatus !== '') $jumlahFilterAktif++;
 if ($filterStatusSalur !== '') $jumlahFilterAktif++;
 if ($filterPeriode !== '') $jumlahFilterAktif++;
 
+$panelFilterTerbuka = $jumlahFilterAktif > 0;
+
 $parameterFilter = array_filter([
     'tahun'           => $filterTahun !== '' ? $filterTahun : 'semua',
     'q'               => $filterQ,
@@ -406,7 +408,7 @@ $daftarOpsiPeriode = [
             id="headerToggleFilterBansos"
             role="button"
             tabindex="0"
-            aria-expanded="false"
+            aria-expanded="<?= $panelFilterTerbuka ? 'true' : 'false' ?>"
             aria-controls="isiPanelFilterBansos"
             style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; cursor: pointer; user-select: none;"
         >
@@ -419,8 +421,8 @@ $daftarOpsiPeriode = [
             </div>
 
             <button type="button" id="btnToggleFilterBansos" class="tombol tombol-garis tombol-kecil" style="min-height: 28px; padding: 3px 10px; font-size: 12px;">
-                <span id="labelToggleFilterBansos">Buka Filter</span>
-                <span id="ikonToggleFilterBansos" data-ikon="chevron-bawah" class="ikon-kecil" style="transition: transform 0.2s ease;"></span>
+                <span id="labelToggleFilterBansos"><?= $panelFilterTerbuka ? 'Tutup Filter' : 'Buka Filter' ?></span>
+                <span id="ikonToggleFilterBansos" data-ikon="chevron-bawah" class="ikon-kecil" style="transition: transform 0.2s ease;<?= $panelFilterTerbuka ? ' transform: rotate(180deg);' : '' ?>"></span>
             </button>
         </div>
 
@@ -429,7 +431,7 @@ $daftarOpsiPeriode = [
             method="get"
             action="<?= site_url('admin/bansos/warga') ?>"
             autocomplete="off"
-            style="display: none; padding: 14px; border-top: 1px solid var(--warna-batas); background: #ffffff;"
+            style="display: <?= $panelFilterTerbuka ? 'block' : 'none' ?>; padding: 14px; border-top: 1px solid var(--warna-batas); background: #ffffff;"
         >
             <input type="hidden" name="per_page" value="<?= $perPageAktif ?>">
             <input type="hidden" id="inputTahunPanelBansos" name="tahun" value="<?= $filterTahun !== '' ? esc($filterTahun) : 'semua' ?>">
@@ -673,6 +675,7 @@ $daftarOpsiPeriode = [
                                             data-program="<?= esc($b['nama_program'] ?? '') ?>"
                                             data-nominal="<?= (int) ($b['nominal_bantuan'] ?? 0) ?>"
                                             data-konfig="<?= esc(json_encode($konfig)) ?>"
+                                            data-riwayat="<?= esc(json_encode($riwayatSalur)) ?>"
                                             data-terpilih="<?= esc(json_encode($checkedKeList)) ?>"
                                         >
                                             Salurkan
@@ -789,12 +792,229 @@ $daftarOpsiPeriode = [
 
 <script>
 (function () {
-    const modal         = document.getElementById('modalSalurBansos');
-    const subJudul      = document.getElementById('subJudulModalSalur');
-    const idPenerimaInp = document.getElementById('salurIdPenerima');
-    const gridModal     = document.getElementById('gridChecklistModal');
-    const judulModal    = document.getElementById('judulChecklistModal');
-    const infoSisaModal = document.getElementById('infoSisaChecklistModal');
+    // 1. Toggle Panel Filter Lipat
+    const headerFilter = document.getElementById('headerToggleFilterBansos');
+    const btnFilter    = document.getElementById('btnToggleFilterBansos');
+    const panelFilter  = document.getElementById('isiPanelFilterBansos');
+    const labelFilter  = document.getElementById('labelToggleFilterBansos');
+    const ikonFilter   = document.getElementById('ikonToggleFilterBansos');
+
+    function aturPanelFilter(buka) {
+        if (!panelFilter) return;
+        panelFilter.style.display = buka ? 'block' : 'none';
+        if (headerFilter) headerFilter.setAttribute('aria-expanded', buka ? 'true' : 'false');
+        if (labelFilter) labelFilter.textContent = buka ? 'Tutup Filter' : 'Buka Filter';
+        if (ikonFilter) ikonFilter.style.transform = buka ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function togglePanelFilter() {
+        if (!panelFilter) return;
+        const sedangTerbuka = window.getComputedStyle(panelFilter).display !== 'none';
+        aturPanelFilter(!sedangTerbuka);
+    }
+
+    if (headerFilter && panelFilter) {
+        headerFilter.addEventListener('click', function (e) {
+            if (btnFilter && btnFilter.contains(e.target)) return;
+            togglePanelFilter();
+        });
+        headerFilter.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                togglePanelFilter();
+            }
+        });
+    }
+
+    if (btnFilter && panelFilter) {
+        btnFilter.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            togglePanelFilter();
+        });
+    }
+
+    // 2. Pencarian Live Otomatis pada #inputCariLiveBansos Tanpa Kehilangan Fokus
+    const inputCariLive  = document.getElementById('inputCariLiveBansos');
+    const statusCariLive = document.getElementById('statusCariLiveBansos');
+    const tbodyBansos    = document.getElementById('tbodyBansos');
+    let timerCariLive    = null;
+    let ctrlCariLive     = null;
+    let timerStatusLive  = null;
+
+    function sinkronElemen(docSumber, selector, mode) {
+        const sumber = docSumber.querySelector(selector);
+        const target = document.querySelector(selector);
+        if (!sumber || !target) return;
+
+        if (mode === 'html') {
+            target.innerHTML = sumber.innerHTML;
+        } else if (mode === 'text') {
+            target.textContent = sumber.textContent;
+        } else if (mode === 'href') {
+            const hrefBaru = sumber.getAttribute('href');
+            if (hrefBaru) target.setAttribute('href', hrefBaru);
+        } else if (mode === 'badge') {
+            target.textContent = sumber.textContent;
+            target.style.display = sumber.style.display;
+        }
+    }
+
+    async function jalankanPencarianLive() {
+        if (!panelFilter || !inputCariLive || !tbodyBansos) return;
+
+        if (ctrlCariLive) {
+            ctrlCariLive.abort();
+        }
+        ctrlCariLive = new AbortController();
+
+        const actionUrl = new URL(panelFilter.getAttribute('action') || window.location.href, window.location.origin);
+        const params    = new URLSearchParams(new FormData(panelFilter));
+        params.set('page', '1');
+        actionUrl.search = params.toString();
+
+        if (statusCariLive) {
+            clearTimeout(timerStatusLive);
+            statusCariLive.textContent = 'Mencari...';
+        }
+        tbodyBansos.style.opacity = '0.55';
+        tbodyBansos.style.transition = 'opacity 0.15s ease';
+
+        try {
+            const respon = await fetch(actionUrl.toString(), {
+                method: 'GET',
+                credentials: 'same-origin',
+                signal: ctrlCariLive.signal,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+
+            if (!respon.ok) {
+                throw new Error('HTTP ' + respon.status);
+            }
+
+            const htmlTeks = await respon.text();
+            const docBaru  = new DOMParser().parseFromString(htmlTeks, 'text/html');
+
+            if (!docBaru.querySelector('#tbodyBansos')) {
+                window.location.href = actionUrl.toString();
+                return;
+            }
+
+            sinkronElemen(docBaru, '#tbodyBansos', 'html');
+            sinkronElemen(docBaru, '#infoJumlahBansos', 'html');
+            sinkronElemen(docBaru, '#kontrolLimitBansos', 'html');
+            sinkronElemen(docBaru, '#paginasiBansos', 'html');
+            sinkronElemen(docBaru, '#badgeFilterAktifBansos', 'badge');
+            sinkronElemen(docBaru, '#btnExportExcelBansos', 'href');
+            sinkronElemen(docBaru, '#btnCetakBansos', 'href');
+
+            sinkronElemen(docBaru, '#statNilaiAktif', 'text');
+            sinkronElemen(docBaru, '#statLabelAktif', 'text');
+            sinkronElemen(docBaru, '#statNilaiSudah', 'text');
+            sinkronElemen(docBaru, '#statLabelSudah', 'text');
+            sinkronElemen(docBaru, '#statNilaiBelum', 'text');
+            sinkronElemen(docBaru, '#statLabelBelum', 'text');
+            sinkronElemen(docBaru, '#statNilaiDana', 'text');
+            sinkronElemen(docBaru, '#statLabelDana', 'text');
+
+            if (typeof window.renderIkon === 'function') {
+                window.renderIkon(tbodyBansos);
+            }
+
+            if (window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState({ pjaxUrl: actionUrl.toString() }, document.title, actionUrl.toString());
+            }
+
+            if (statusCariLive) {
+                statusCariLive.textContent = 'Selesai';
+                timerStatusLive = setTimeout(function () {
+                    statusCariLive.textContent = '';
+                }, 1400);
+            }
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (statusCariLive) {
+                statusCariLive.textContent = 'Gagal memuat';
+            }
+        } finally {
+            tbodyBansos.style.opacity = '1';
+        }
+    }
+
+    if (inputCariLive && panelFilter) {
+        inputCariLive.addEventListener('input', function () {
+            clearTimeout(timerCariLive);
+            if (statusCariLive) {
+                clearTimeout(timerStatusLive);
+                statusCariLive.textContent = 'Mengetik...';
+            }
+            timerCariLive = setTimeout(jalankanPencarianLive, 350);
+        });
+
+        inputCariLive.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(timerCariLive);
+                jalankanPencarianLive();
+            }
+        });
+    }
+
+    // 3. Toggle Sembunyikan / Tampilkan Rekap Akumulasi
+    const btnToggleRekap = document.getElementById('btnToggleRekapSalur');
+    const isiRekap       = document.getElementById('isiRekapAkumulasi');
+    if (btnToggleRekap && isiRekap) {
+        btnToggleRekap.addEventListener('click', function () {
+            const tersembunyi = window.getComputedStyle(isiRekap).display === 'none';
+            isiRekap.style.display = tersembunyi ? 'block' : 'none';
+            this.textContent = tersembunyi ? 'Sembunyikan' : 'Tampilkan';
+        });
+    }
+
+    // 4. Navigasi Cepat Dropdown Tahun, Periode, dan Tahun Rekap (Kompatibel PJAX)
+    function pindahFilterCepat(perubahanParam, resetHalaman) {
+        const url = new URL(window.location.href);
+        Object.keys(perubahanParam).forEach(function (kunci) {
+            const nilai = perubahanParam[kunci];
+            if (nilai === '' || nilai === null || nilai === undefined) {
+                url.searchParams.delete(kunci);
+            } else {
+                url.searchParams.set(kunci, nilai);
+            }
+        });
+        if (resetHalaman) {
+            url.searchParams.set('page', '1');
+        }
+
+        if (window.history && typeof window.history.pushState === 'function') {
+            window.history.pushState({ pjaxUrl: url.toString() }, document.title, url.toString());
+            window.dispatchEvent(new PopStateEvent('popstate'));
+        } else {
+            window.location.href = url.toString();
+        }
+    }
+
+    document.getElementById('selectTahunBansos')?.addEventListener('change', function () {
+        pindahFilterCepat({ tahun: this.value }, true);
+    });
+
+    document.getElementById('selectPeriodeCepat')?.addEventListener('change', function () {
+        pindahFilterCepat({ periode: this.value }, true);
+    });
+
+    document.getElementById('selectTahunRekap')?.addEventListener('change', function () {
+        pindahFilterCepat({ tahun_rekap: this.value }, false);
+    });
+
+    // 5. Modal Checklist Penyaluran Bansos (Event Delegation agar Tetap Aktif Setelah Live Search)
+    const modal          = document.getElementById('modalSalurBansos');
+    const subJudul       = document.getElementById('subJudulModalSalur');
+    const idPenerimaInp  = document.getElementById('salurIdPenerima');
+    const gridModal      = document.getElementById('gridChecklistModal');
+    const judulModal     = document.getElementById('judulChecklistModal');
+    const infoSisaModal  = document.getElementById('infoSisaChecklistModal');
     const totalAkumModal = document.getElementById('totalAkumulasiModal');
     const nominalUnitInp = document.getElementById('salurNominalUnit');
 
@@ -860,112 +1080,125 @@ $daftarOpsiPeriode = [
 
     nominalUnitInp.addEventListener('input', hitungTotalModal);
 
-    document.querySelectorAll('.btn-buka-modal-salur').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const idPenerima = this.dataset.id || '';
-            const namaWarga  = this.dataset.nama || '-';
-            const namaProg   = this.dataset.program || '-';
-            const nomProgram = parseFloat(this.dataset.nominal || '0') || 0;
-            let konfig       = {};
-            let riwayat      = [];
+    function bukaModalSalurDariTombol(btn) {
+        const idPenerima = btn.dataset.id || '';
+        const namaWarga  = btn.dataset.nama || '-';
+        const namaProg   = btn.dataset.program || '-';
+        const nomProgram = parseFloat(btn.dataset.nominal || '0') || 0;
+        let konfig       = {};
+        let riwayat      = [];
+        let terpilih     = [];
 
-            try { konfig = JSON.parse(this.dataset.konfig || '{}'); } catch (e) {}
-            try { riwayat = JSON.parse(this.dataset.riwayat || '[]'); } catch (e) {}
+        try { konfig = JSON.parse(btn.dataset.konfig || '{}'); } catch (e) {}
+        try { riwayat = JSON.parse(btn.dataset.riwayat || '[]'); } catch (e) {}
+        try { terpilih = JSON.parse(btn.dataset.terpilih || '[]'); } catch (e) {}
 
-            konfigAktif = konfig;
-            idPenerimaInp.value = idPenerima;
-            subJudul.textContent = namaWarga + ' — ' + namaProg;
-            judulModal.textContent = 'Checklist ' + (konfig.nama_jenis || 'Penyaluran');
-            nominalUnitInp.value = Math.round(nomProgram);
+        konfigAktif = konfig;
+        idPenerimaInp.value = idPenerima;
+        subJudul.textContent = namaWarga + ' — ' + namaProg;
+        judulModal.textContent = 'Checklist ' + (konfig.nama_jenis || 'Penyaluran');
+        nominalUnitInp.value = Math.round(nomProgram);
 
-            const petaSudah = {};
-            riwayat.forEach(function (rw) {
-                const ke = parseInt(rw.periode_ke, 10);
-                if (ke > 0) {
-                    petaSudah[ke] = isoKeDmy(rw.tanggal_salur) || tglHariIniDmy();
-                }
-            });
-
-            gridModal.innerHTML = '';
-            (konfig.items || []).forEach(function (item) {
-                const ke        = parseInt(item.ke, 10);
-                const isChecked = Object.prototype.hasOwnProperty.call(petaSudah, ke);
-                const tglVal    = petaSudah[ke] || (isChecked ? tglHariIniDmy() : '');
-
-                const card = document.createElement('div');
-                card.className = 'item-modal-periode';
-                card.style.cssText = 'padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; background: #ffffff;';
-
-                const lbl = document.createElement('label');
-                lbl.style.cssText = 'display: flex; align-items: flex-start; gap: 7px; cursor: pointer;';
-
-                const cb = document.createElement('input');
-                cb.type = 'checkbox';
-                cb.name = 'periode_ke[]';
-                cb.value = String(ke);
-                cb.checked = isChecked;
-                cb.style.marginTop = '3px';
-                cb.addEventListener('change', hitungTotalModal);
-
-                const txt = document.createElement('div');
-                txt.innerHTML = '<div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">' + (item.label_pendek || item.label) + '</div>' +
-                                '<div style="font-size: 11px; color: #64748b;">' + (item.keterangan || '') + '</div>';
-
-                lbl.appendChild(cb);
-                lbl.appendChild(txt);
-
-                const rowTgl = document.createElement('div');
-                rowTgl.style.cssText = 'margin-top: 6px; padding-top: 5px; border-top: 1px dashed #cbd5e1; display: flex; gap: 4px;';
-
-                const inpTgl = document.createElement('input');
-                inpTgl.type = 'text';
-                inpTgl.name = 'tanggal_salur[' + ke + ']';
-                inpTgl.className = 'form-kontrol tgl-modal-item';
-                inpTgl.setAttribute('data-no-format', '');
-                inpTgl.maxLength = 10;
-                inpTgl.placeholder = 'dd/mm/yyyy';
-                inpTgl.value = tglVal;
-                inpTgl.disabled = !isChecked;
-                inpTgl.style.cssText = 'height: 27px; min-height: 27px; font-size: 11.5px; padding: 2px 6px;';
-                inpTgl.addEventListener('input', function () {
-                    let v = this.value.replace(/\D/g, '').slice(0, 8);
-                    this.value = v.length >= 5 ? (v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4))
-                        : (v.length >= 3 ? (v.slice(0, 2) + '/' + v.slice(2)) : v);
-                });
-
-                const hiddenDate = document.createElement('input');
-                hiddenDate.type = 'date';
-                hiddenDate.style.cssText = 'position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;';
-                hiddenDate.addEventListener('change', function () {
-                    if (this.value) inpTgl.value = isoKeDmy(this.value);
-                });
-
-                const btnCal = document.createElement('button');
-                btnCal.type = 'button';
-                btnCal.className = 'tombol tombol-netral btn-cal-modal';
-                btnCal.innerHTML = '&#128197;';
-                btnCal.disabled = !isChecked;
-                btnCal.style.cssText = 'height: 27px; min-height: 27px; padding: 0 6px; font-size: 11px;';
-                btnCal.addEventListener('click', function () {
-                    const iso = dmyKeIso(inpTgl.value);
-                    if (iso) hiddenDate.value = iso;
-                    if (typeof hiddenDate.showPicker === 'function') hiddenDate.showPicker();
-                    else hiddenDate.click();
-                });
-
-                rowTgl.appendChild(inpTgl);
-                rowTgl.appendChild(hiddenDate);
-                rowTgl.appendChild(btnCal);
-
-                card.appendChild(lbl);
-                card.appendChild(rowTgl);
-                gridModal.appendChild(card);
-            });
-
-            hitungTotalModal();
-            modal.style.display = 'flex';
+        const petaSudah = {};
+        terpilih.forEach(function (keVal) {
+            const ke = parseInt(keVal, 10);
+            if (ke > 0) petaSudah[ke] = tglHariIniDmy();
         });
-    });
+        riwayat.forEach(function (rw) {
+            const ke = parseInt(rw.periode_ke, 10);
+            if (ke > 0) {
+                petaSudah[ke] = isoKeDmy(rw.tanggal_salur) || tglHariIniDmy();
+            }
+        });
+
+        gridModal.innerHTML = '';
+        (konfig.items || []).forEach(function (item) {
+            const ke        = parseInt(item.ke, 10);
+            const isChecked = Object.prototype.hasOwnProperty.call(petaSudah, ke);
+            const tglVal    = petaSudah[ke] || (isChecked ? tglHariIniDmy() : '');
+
+            const card = document.createElement('div');
+            card.className = 'item-modal-periode';
+            card.style.cssText = 'padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; background: #ffffff;';
+
+            const lbl = document.createElement('label');
+            lbl.style.cssText = 'display: flex; align-items: flex-start; gap: 7px; cursor: pointer;';
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.name = 'periode_ke[]';
+            cb.value = String(ke);
+            cb.checked = isChecked;
+            cb.style.marginTop = '3px';
+            cb.addEventListener('change', hitungTotalModal);
+
+            const txt = document.createElement('div');
+            txt.innerHTML = '<div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">' + (item.label_pendek || item.label) + '</div>' +
+                            '<div style="font-size: 11px; color: #64748b;">' + (item.keterangan || '') + '</div>';
+
+            lbl.appendChild(cb);
+            lbl.appendChild(txt);
+
+            const rowTgl = document.createElement('div');
+            rowTgl.style.cssText = 'margin-top: 6px; padding-top: 5px; border-top: 1px dashed #cbd5e1; display: flex; gap: 4px;';
+
+            const inpTgl = document.createElement('input');
+            inpTgl.type = 'text';
+            inpTgl.name = 'tanggal_salur[' + ke + ']';
+            inpTgl.className = 'form-kontrol tgl-modal-item';
+            inpTgl.setAttribute('data-no-format', '');
+            inpTgl.maxLength = 10;
+            inpTgl.placeholder = 'dd/mm/yyyy';
+            inpTgl.value = tglVal;
+            inpTgl.disabled = !isChecked;
+            inpTgl.style.cssText = 'height: 27px; min-height: 27px; font-size: 11.5px; padding: 2px 6px;';
+            inpTgl.addEventListener('input', function () {
+                let v = this.value.replace(/\D/g, '').slice(0, 8);
+                this.value = v.length >= 5 ? (v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4))
+                    : (v.length >= 3 ? (v.slice(0, 2) + '/' + v.slice(2)) : v);
+            });
+
+            const hiddenDate = document.createElement('input');
+            hiddenDate.type = 'date';
+            hiddenDate.style.cssText = 'position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;';
+            hiddenDate.addEventListener('change', function () {
+                if (this.value) inpTgl.value = isoKeDmy(this.value);
+            });
+
+            const btnCal = document.createElement('button');
+            btnCal.type = 'button';
+            btnCal.className = 'tombol tombol-netral btn-cal-modal';
+            btnCal.innerHTML = '&#128197;';
+            btnCal.disabled = !isChecked;
+            btnCal.style.cssText = 'height: 27px; min-height: 27px; padding: 0 6px; font-size: 11px;';
+            btnCal.addEventListener('click', function () {
+                const iso = dmyKeIso(inpTgl.value);
+                if (iso) hiddenDate.value = iso;
+                if (typeof hiddenDate.showPicker === 'function') hiddenDate.showPicker();
+                else hiddenDate.click();
+            });
+
+            rowTgl.appendChild(inpTgl);
+            rowTgl.appendChild(hiddenDate);
+            rowTgl.appendChild(btnCal);
+
+            card.appendChild(lbl);
+            card.appendChild(rowTgl);
+            gridModal.appendChild(card);
+        });
+
+        hitungTotalModal();
+        modal.style.display = 'flex';
+    }
+
+    if (tbodyBansos) {
+        tbodyBansos.addEventListener('click', function (e) {
+            const btnSalur = e.target.closest('.btn-buka-modal-salur');
+            if (btnSalur) {
+                bukaModalSalurDariTombol(btnSalur);
+            }
+        });
+    }
 
     document.getElementById('btnModalCentangSemua')?.addEventListener('click', function () {
         gridModal.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = true; });

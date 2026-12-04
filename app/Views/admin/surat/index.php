@@ -8,21 +8,44 @@ $bulanIndo = [
     9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
 ];
 $formatTanggalIndo = static function (?string $tgl) use ($bulanIndo): string {
-    if (empty($tgl) || $tgl === '0000-00-00') {
+    $tgl = trim((string) $tgl);
+    if ($tgl === '' || $tgl === '0000-00-00') {
         return '-';
     }
     $ts = strtotime($tgl);
+    if ($ts === false) {
+        return esc($tgl);
+    }
     return date('d', $ts) . ' ' . ($bulanIndo[(int) date('n', $ts)] ?? '') . ' ' . date('Y', $ts);
 };
 
-$adaFilterAktif = (
-    $filter['q'] !== ''
-    || $filter['jenis'] !== ''
-    || (! $terkunciDusun && $filter['dusun'] !== '')
-    || $filter['status'] !== ''
-    || $filter['tgl_dari'] !== ''
-    || $filter['tgl_sampai'] !== ''
+$filterQ         = (string) ($filter['q'] ?? '');
+$filterJenis     = (string) ($filter['jenis'] ?? '');
+$filterDusun     = (string) ($filter['dusun'] ?? '');
+$filterStatus    = (string) ($filter['status'] ?? '');
+$filterTglDari   = (string) ($filter['tgl_dari'] ?? '');
+$filterTglSampai = (string) ($filter['tgl_sampai'] ?? '');
+$terkunciDusun   = ! empty($terkunciDusun);
+$perPage         = (int) ($perPage ?? 20);
+
+$adaFilterLanjutan = (
+    $filterJenis !== ''
+    || (! $terkunciDusun && $filterDusun !== '')
+    || $filterStatus !== ''
+    || $filterTglDari !== ''
+    || $filterTglSampai !== ''
 );
+
+$adaFilterAktif = ($filterQ !== '' || $adaFilterLanjutan);
+
+$filterBase = [
+    'q'          => $filterQ,
+    'jenis'      => $filterJenis,
+    'dusun'      => $filterDusun,
+    'status'     => $filterStatus,
+    'tgl_dari'   => $filterTglDari,
+    'tgl_sampai' => $filterTglSampai,
+];
 ?>
 
 <style>
@@ -58,6 +81,7 @@ $adaFilterAktif = (
     .btn-arsip-utama {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 7px;
         padding: 8px 15px;
         font-size: 0.85rem;
@@ -76,6 +100,7 @@ $adaFilterAktif = (
     .btn-arsip-sekunder {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 7px;
         padding: 8px 14px;
         font-size: 0.85rem;
@@ -152,27 +177,105 @@ $adaFilterAktif = (
         justify-content: space-between;
         align-items: center;
         gap: 10px;
-        padding: 12px 18px;
+        padding: 12px 16px;
         background: #ffffff;
+    }
+    .surat-live-search-box {
+        position: relative;
+        flex: 1 1 300px;
+        min-width: 220px;
+        display: flex;
+        align-items: center;
+    }
+    .surat-live-search-ikon {
+        position: absolute;
+        left: 11px;
+        color: #64748b;
+        pointer-events: none;
+        display: inline-flex;
+    }
+    .surat-live-search-input {
+        width: 100%;
+        height: 38px;
+        padding: 7px 104px 7px 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        color: #0f172a;
+        background: #f8fafc;
+        box-sizing: border-box;
+        transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .surat-live-search-input:focus {
+        outline: none;
+        background: #ffffff;
+        border-color: var(--warna-utama, #0f766e);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+    .surat-live-search-meta {
+        position: absolute;
+        right: 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .surat-live-status {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--warna-utama, #0f766e);
+        pointer-events: none;
+        white-space: nowrap;
+    }
+    .btn-clear-search {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border: none;
+        border-radius: 999px;
+        background: #e2e8f0;
+        color: #475569;
+        font-size: 0.85rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0;
+    }
+    .btn-clear-search:hover {
+        background: #cbd5e1;
+        color: #0f172a;
+    }
+    .surat-filter-toolbar-kanan {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
     }
     .btn-toggle-filter {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        padding: 0;
-        border: none;
-        background: transparent;
-        font-size: 0.88rem;
-        font-weight: 700;
+        gap: 7px;
+        height: 38px;
+        padding: 0 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+        font-size: 0.83rem;
+        font-weight: 600;
         color: #0f172a;
         cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-toggle-filter:hover {
+        background: #f8fafc;
+        border-color: #94a3b8;
     }
     .btn-toggle-filter svg {
         color: var(--warna-utama, #0f766e);
     }
     .badge-filter-aktif {
-        padding: 2px 8px;
-        font-size: 0.72rem;
+        padding: 1px 7px;
+        font-size: 0.71rem;
         font-weight: 700;
         border-radius: 999px;
         background: #f0fdfa;
@@ -182,7 +285,7 @@ $adaFilterAktif = (
     .surat-limit-grup {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
     }
     .surat-limit-label {
         font-size: 0.8rem;
@@ -192,7 +295,7 @@ $adaFilterAktif = (
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 3px 9px;
+        padding: 4px 9px;
         font-size: 0.78rem;
         font-weight: 600;
         border-radius: 6px;
@@ -212,7 +315,7 @@ $adaFilterAktif = (
         border-color: var(--warna-utama, #0f766e);
     }
 
-    /* Badan Filter */
+    /* Badan Filter Lanjutan */
     .surat-filter-body {
         display: none;
         padding: 16px 18px;
@@ -231,6 +334,10 @@ $adaFilterAktif = (
     .sfg-col-3 { grid-column: span 3; }
     .sfg-col-2 { grid-column: span 2; }
     .sfg-col-6 { grid-column: span 6; }
+    .sfg-col-12 { grid-column: span 12; }
+    .surat-filter-grid > * {
+        min-width: 0;
+    }
     @media (max-width: 900px) {
         .sfg-col-4, .sfg-col-3, .sfg-col-2, .sfg-col-6 {
             grid-column: span 6;
@@ -250,6 +357,7 @@ $adaFilterAktif = (
     }
     .sf-filter-input {
         width: 100%;
+        height: 38px;
         padding: 7px 10px;
         border: 1px solid #cbd5e1;
         border-radius: 8px;
@@ -266,12 +374,15 @@ $adaFilterAktif = (
     .sf-filter-input:disabled {
         background: #e2e8f0;
         color: #64748b;
+        cursor: not-allowed;
     }
     .sf-filter-aksi {
         display: flex;
-        align-items: flex-end;
+        flex-wrap: wrap;
+        align-items: center;
         justify-content: flex-end;
         gap: 8px;
+        padding-top: 2px;
     }
 
     /* Tabel Arsip */
@@ -500,42 +611,76 @@ $adaFilterAktif = (
         </div>
     </div>
 
-    <!-- Filter Pencarian Lipat -->
+    <!-- Filter & Live Search Arsip Surat -->
     <div class="surat-panel-card">
-        <div class="surat-filter-header">
-            <button type="button" class="btn-toggle-filter" onclick="toggleFilterArsipSurat()" aria-expanded="<?= $adaFilterAktif ? 'true' : 'false' ?>" id="btnToggleFilterSurat">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                <span>Filter &amp; Pencarian Arsip Surat</span>
-                <?php if ($adaFilterAktif): ?>
-                    <span class="badge-filter-aktif">Aktif</span>
-                <?php endif; ?>
-            </button>
+        <form id="formFilterArsipSurat" method="get" action="<?= site_url('admin/surat') ?>" autocomplete="off">
+            <input type="hidden" id="inputPerPageSurat" name="per_page" value="<?= esc($perPage) ?>">
 
-            <div class="surat-limit-grup">
-                <span class="surat-limit-label">Tampil:</span>
-                <?php foreach ($pilihanLimit as $lim): ?>
-                    <?php $queryLimit = array_merge($filter, ['per_page' => $lim]); ?>
-                    <a href="<?= site_url('admin/surat?' . http_build_query($queryLimit)) ?>" class="btn-limit <?= (int) $perPage === $lim ? 'aktif' : '' ?>">
-                        <?= $lim ?>
-                    </a>
-                <?php endforeach; ?>
+            <div class="surat-filter-header">
+                <div class="surat-live-search-box">
+                    <span class="surat-live-search-ikon">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    </span>
+                    <input
+                        type="text"
+                        id="filterQ"
+                        name="q"
+                        value="<?= esc($filterQ) ?>"
+                        class="surat-live-search-input"
+                        placeholder="Ketik nomor surat, NIK, nama pemohon, atau keperluan..."
+                        autocomplete="off"
+                        data-no-format
+                    >
+                    <div class="surat-live-search-meta">
+                        <span id="statusLiveSearchSurat" class="surat-live-status"></span>
+                        <button
+                            type="button"
+                            id="btnClearSearchSurat"
+                            class="btn-clear-search"
+                            title="Bersihkan kata kunci"
+                            aria-label="Bersihkan kata kunci"
+                            style="<?= $filterQ !== '' ? 'display: inline-flex;' : '' ?>"
+                        >&times;</button>
+                    </div>
+                </div>
+
+                <div class="surat-filter-toolbar-kanan">
+                    <button
+                        type="button"
+                        class="btn-toggle-filter"
+                        aria-expanded="<?= $adaFilterLanjutan ? 'true' : 'false' ?>"
+                        aria-controls="panelFilterSurat"
+                        id="btnToggleFilterSurat"
+                    >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                        <span>Filter Lanjutan</span>
+                        <span
+                            id="badgeFilterAktifSurat"
+                            class="badge-filter-aktif"
+                            style="<?= $adaFilterAktif ? '' : 'display: none;' ?>"
+                        >Aktif</span>
+                    </button>
+
+                    <div id="wrapLimitSurat" class="surat-limit-grup">
+                        <span class="surat-limit-label">Tampil:</span>
+                        <?php foreach ($pilihanLimit as $lim): ?>
+                            <?php $queryLimit = array_merge($filterBase, ['per_page' => $lim]); ?>
+                            <a href="<?= site_url('admin/surat?' . http_build_query($queryLimit)) ?>" data-limit="<?= (int) $lim ?>" class="btn-limit <?= $perPage === (int) $lim ? 'aktif' : '' ?>">
+                                <?= (int) $lim ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
             </div>
-        </div>
 
-        <div id="panelFilterSurat" class="surat-filter-body <?= $adaFilterAktif ? 'terbuka' : '' ?>">
-            <form method="get" action="<?= site_url('admin/surat') ?>" autocomplete="off">
-                <input type="hidden" name="per_page" value="<?= esc($perPage) ?>">
+            <div id="panelFilterSurat" class="surat-filter-body <?= $adaFilterLanjutan ? 'terbuka' : '' ?>">
                 <div class="surat-filter-grid">
                     <div class="sfg-col-4">
-                        <label class="sf-filter-label" for="filterQ">Kata Kunci</label>
-                        <input type="text" id="filterQ" name="q" value="<?= esc($filter['q']) ?>" class="sf-filter-input" placeholder="Nomor surat, NIK, nama pemohon, keperluan..." autocomplete="off">
-                    </div>
-                    <div class="sfg-col-3">
                         <label class="sf-filter-label" for="filterJenis">Jenis Layanan Surat</label>
                         <select id="filterJenis" name="jenis" class="sf-filter-input">
                             <option value="">-- Semua Jenis Surat --</option>
                             <?php foreach ($daftarJenis as $j): ?>
-                                <option value="<?= esc($j['id']) ?>" <?= (string) $filter['jenis'] === (string) $j['id'] ? 'selected' : '' ?>>
+                                <option value="<?= esc($j['id']) ?>" <?= $filterJenis === (string) $j['id'] ? 'selected' : '' ?>>
                                     [<?= esc($j['kode_surat']) ?>] <?= esc($j['nama_surat']) ?>
                                 </option>
                             <?php endforeach; ?>
@@ -546,38 +691,38 @@ $adaFilterAktif = (
                         <select id="filterDusun" name="dusun" class="sf-filter-input" <?= $terkunciDusun ? 'disabled' : '' ?>>
                             <option value="">Semua Dusun</option>
                             <?php foreach ($daftarDusun as $d): ?>
-                                <option value="<?= esc($d['id']) ?>" <?= (string) $filter['dusun'] === (string) $d['id'] ? 'selected' : '' ?>>
+                                <option value="<?= esc($d['id']) ?>" <?= $filterDusun === (string) $d['id'] ? 'selected' : '' ?>>
                                     <?= esc($d['nama_dusun']) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="sfg-col-3">
+                    <div class="sfg-col-2">
                         <label class="sf-filter-label" for="filterStatus">Status Dokumen</label>
                         <select id="filterStatus" name="status" class="sf-filter-input">
                             <option value="">Semua Status</option>
-                            <option value="TERBIT" <?= $filter['status'] === 'TERBIT' ? 'selected' : '' ?>>Terbit / Sah</option>
-                            <option value="DIBATALKAN" <?= $filter['status'] === 'DIBATALKAN' ? 'selected' : '' ?>>Dibatalkan</option>
+                            <option value="TERBIT" <?= $filterStatus === 'TERBIT' ? 'selected' : '' ?>>Terbit / Sah</option>
+                            <option value="DIBATALKAN" <?= $filterStatus === 'DIBATALKAN' ? 'selected' : '' ?>>Dibatalkan</option>
                         </select>
                     </div>
-                    <div class="sfg-col-3">
+                    <div class="sfg-col-2">
                         <label class="sf-filter-label" for="filterTglDari">Dari Tanggal</label>
-                        <input type="date" id="filterTglDari" name="tgl_dari" value="<?= esc($filter['tgl_dari']) ?>" class="sf-filter-input">
+                        <input type="date" id="filterTglDari" name="tgl_dari" value="<?= esc($filterTglDari) ?>" class="sf-filter-input">
                     </div>
-                    <div class="sfg-col-3">
+                    <div class="sfg-col-2">
                         <label class="sf-filter-label" for="filterTglSampai">Sampai Tanggal</label>
-                        <input type="date" id="filterTglSampai" name="tgl_sampai" value="<?= esc($filter['tgl_sampai']) ?>" class="sf-filter-input">
+                        <input type="date" id="filterTglSampai" name="tgl_sampai" value="<?= esc($filterTglSampai) ?>" class="sf-filter-input">
                     </div>
-                    <div class="sfg-col-6 sf-filter-aksi">
-                        <a href="<?= site_url('admin/surat') ?>" class="btn-arsip-sekunder">Reset</a>
+                    <div class="sfg-col-12 sf-filter-aksi">
+                        <a id="btnResetFilterSurat" href="<?= site_url('admin/surat?per_page=' . $perPage) ?>" class="btn-arsip-sekunder">Reset Filter</a>
                         <button type="submit" class="btn-arsip-utama">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                             <span>Terapkan Filter</span>
                         </button>
                     </div>
                 </div>
-            </form>
-        </div>
+            </div>
+        </form>
     </div>
 
     <!-- Tabel Arsip Surat Keluar -->
@@ -595,7 +740,7 @@ $adaFilterAktif = (
                         <th style="text-align: right; width: 155px;">Aksi</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="tbodyArsipSurat">
                     <?php if (empty($daftarSurat)): ?>
                         <tr>
                             <td colspan="7" style="text-align: center; padding: 32px 16px; color: #64748b;">
@@ -673,28 +818,275 @@ $adaFilterAktif = (
             </table>
         </div>
 
-        <?php if ($pager->getPageCount('surat') > 1): ?>
-            <div class="surat-pager-footer">
-                <div class="surat-pager-info">
-                    Menampilkan halaman <?= $pager->getCurrentPage('surat') ?> dari <?= $pager->getPageCount('surat') ?>
+        <div id="wrapPagerSurat">
+            <?php if ($pager->getPageCount('surat') > 1): ?>
+                <div class="surat-pager-footer">
+                    <div class="surat-pager-info">
+                        Menampilkan halaman <?= $pager->getCurrentPage('surat') ?> dari <?= $pager->getPageCount('surat') ?>
+                    </div>
+                    <div class="surat-pager-links">
+                        <?= $pager->links('surat', 'default_full') ?>
+                    </div>
                 </div>
-                <div class="surat-pager-links">
-                    <?= $pager->links('surat', 'default_full') ?>
-                </div>
-            </div>
-        <?php endif; ?>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
 
 <script>
-window.toggleFilterArsipSurat = function () {
-    const panel = document.getElementById('panelFilterSurat');
-    const btn   = document.getElementById('btnToggleFilterSurat');
-    if (!panel) return;
-    const terbuka = panel.classList.toggle('terbuka');
-    if (btn) {
-        btn.setAttribute('aria-expanded', terbuka ? 'true' : 'false');
+(function () {
+    function initArsipSuratKeluar() {
+        const formFilter      = document.getElementById('formFilterArsipSurat');
+        const panelFilter     = document.getElementById('panelFilterSurat');
+        const btnToggleFilter = document.getElementById('btnToggleFilterSurat');
+        const badgeAktif      = document.getElementById('badgeFilterAktifSurat');
+        const inputQ          = document.getElementById('filterQ');
+        const btnClearSearch  = document.getElementById('btnClearSearchSurat');
+        const statusLive      = document.getElementById('statusLiveSearchSurat');
+        const inputPerPage    = document.getElementById('inputPerPageSurat');
+        const selectJenis     = document.getElementById('filterJenis');
+        const selectDusun     = document.getElementById('filterDusun');
+        const selectStatus    = document.getElementById('filterStatus');
+        const inputTglDari    = document.getElementById('filterTglDari');
+        const inputTglSampai  = document.getElementById('filterTglSampai');
+        const btnResetFilter  = document.getElementById('btnResetFilterSurat');
+        const wrapLimit       = document.getElementById('wrapLimitSurat');
+        const tbodySurat      = document.getElementById('tbodyArsipSurat');
+        const wrapPager       = document.getElementById('wrapPagerSurat');
+
+        let timerDebounce = null;
+        let timerStatus   = null;
+        let abortCtrl     = null;
+
+        window.toggleFilterArsipSurat = function () {
+            if (!panelFilter) return;
+            const terbuka = panelFilter.classList.toggle('terbuka');
+            if (btnToggleFilter) {
+                btnToggleFilter.setAttribute('aria-expanded', terbuka ? 'true' : 'false');
+            }
+        };
+
+        if (btnToggleFilter) {
+            btnToggleFilter.addEventListener('click', window.toggleFilterArsipSurat);
+        }
+
+        function sinkronBatasTanggal() {
+            if (!inputTglDari || !inputTglSampai) return;
+            inputTglSampai.min = inputTglDari.value || '';
+            inputTglDari.max   = inputTglSampai.value || '';
+        }
+
+        function perbaruiIndikatorFilter() {
+            const adaQ = inputQ && inputQ.value.trim() !== '';
+            if (btnClearSearch) {
+                btnClearSearch.style.display = adaQ ? 'inline-flex' : 'none';
+            }
+
+            const adaLanjutan = Boolean(
+                (selectJenis && selectJenis.value !== '')
+                || (selectDusun && !selectDusun.disabled && selectDusun.value !== '')
+                || (selectStatus && selectStatus.value !== '')
+                || (inputTglDari && inputTglDari.value !== '')
+                || (inputTglSampai && inputTglSampai.value !== '')
+            );
+
+            if (badgeAktif) {
+                badgeAktif.style.display = (adaQ || adaLanjutan) ? '' : 'none';
+            }
+        }
+
+        function bangunUrlFilter(urlOverride) {
+            if (urlOverride) {
+                return new URL(urlOverride, window.location.origin);
+            }
+            const baseUrl = new URL(
+                (formFilter && formFilter.getAttribute('action')) || window.location.pathname,
+                window.location.origin
+            );
+            if (formFilter) {
+                const params = new URLSearchParams(new FormData(formFilter));
+                params.delete('page_surat');
+                baseUrl.search = params.toString();
+            }
+            return baseUrl;
+        }
+
+        async function muatDataArsipSurat(urlOverride) {
+            if (!tbodySurat) return;
+
+            if (abortCtrl) {
+                abortCtrl.abort();
+            }
+            abortCtrl = new AbortController();
+
+            const targetUrl = bangunUrlFilter(urlOverride);
+
+            if (statusLive) {
+                clearTimeout(timerStatus);
+                statusLive.textContent = 'Mencari...';
+            }
+            tbodySurat.style.opacity = '0.55';
+            tbodySurat.style.transition = 'opacity 0.15s ease';
+
+            try {
+                const respon = await fetch(targetUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    signal: abortCtrl.signal,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                if (!respon.ok) {
+                    throw new Error('HTTP ' + respon.status);
+                }
+
+                const htmlText  = await respon.text();
+                const docBaru   = new DOMParser().parseFromString(htmlText, 'text/html');
+                const tbodyBaru = docBaru.querySelector('#tbodyArsipSurat');
+
+                if (!tbodyBaru) {
+                    window.location.href = targetUrl.toString();
+                    return;
+                }
+
+                tbodySurat.innerHTML = tbodyBaru.innerHTML;
+
+                const pagerBaru = docBaru.querySelector('#wrapPagerSurat');
+                if (pagerBaru && wrapPager) {
+                    wrapPager.innerHTML = pagerBaru.innerHTML;
+                }
+
+                const limitBaru = docBaru.querySelector('#wrapLimitSurat');
+                if (limitBaru && wrapLimit) {
+                    wrapLimit.innerHTML = limitBaru.innerHTML;
+                }
+
+                const perPageParam = targetUrl.searchParams.get('per_page');
+                if (perPageParam && inputPerPage) {
+                    inputPerPage.value = perPageParam;
+                }
+
+                perbaruiIndikatorFilter();
+
+                if (typeof window.renderIkon === 'function') {
+                    window.renderIkon(tbodySurat);
+                }
+
+                if (window.history && typeof window.history.replaceState === 'function') {
+                    window.history.replaceState({ pjaxUrl: targetUrl.toString() }, document.title, targetUrl.toString());
+                }
+
+                if (statusLive) {
+                    statusLive.textContent = 'Selesai';
+                    timerStatus = setTimeout(function () {
+                        statusLive.textContent = '';
+                    }, 1200);
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                if (statusLive) {
+                    statusLive.textContent = 'Gagal memuat';
+                }
+            } finally {
+                tbodySurat.style.opacity = '1';
+            }
+        }
+
+        if (inputQ) {
+            inputQ.addEventListener('input', function () {
+                perbaruiIndikatorFilter();
+                clearTimeout(timerDebounce);
+                if (statusLive) {
+                    clearTimeout(timerStatus);
+                    statusLive.textContent = 'Mengetik...';
+                }
+                timerDebounce = setTimeout(function () {
+                    muatDataArsipSurat();
+                }, 300);
+            });
+        }
+
+        if (btnClearSearch && inputQ) {
+            btnClearSearch.addEventListener('click', function () {
+                clearTimeout(timerDebounce);
+                inputQ.value = '';
+                perbaruiIndikatorFilter();
+                inputQ.focus();
+                muatDataArsipSurat();
+            });
+        }
+
+        [selectJenis, selectDusun, selectStatus, inputTglDari, inputTglSampai].forEach(function (el) {
+            if (!el) return;
+            el.addEventListener('change', function () {
+                sinkronBatasTanggal();
+                perbaruiIndikatorFilter();
+                clearTimeout(timerDebounce);
+                muatDataArsipSurat();
+            });
+        });
+
+        if (formFilter) {
+            formFilter.addEventListener('submit', function (e) {
+                e.preventDefault();
+                clearTimeout(timerDebounce);
+                sinkronBatasTanggal();
+                perbaruiIndikatorFilter();
+                muatDataArsipSurat();
+            });
+        }
+
+        if (btnResetFilter) {
+            btnResetFilter.addEventListener('click', function (e) {
+                e.preventDefault();
+                clearTimeout(timerDebounce);
+                if (inputQ) inputQ.value = '';
+                if (selectJenis) selectJenis.value = '';
+                if (selectDusun && !selectDusun.disabled) selectDusun.value = '';
+                if (selectStatus) selectStatus.value = '';
+                if (inputTglDari) inputTglDari.value = '';
+                if (inputTglSampai) inputTglSampai.value = '';
+                sinkronBatasTanggal();
+                perbaruiIndikatorFilter();
+                muatDataArsipSurat();
+            });
+        }
+
+        if (wrapLimit) {
+            wrapLimit.addEventListener('click', function (e) {
+                const link = e.target.closest('a.btn-limit');
+                if (!link) return;
+                e.preventDefault();
+                clearTimeout(timerDebounce);
+                const lim = link.getAttribute('data-limit');
+                if (lim && inputPerPage) {
+                    inputPerPage.value = lim;
+                }
+                muatDataArsipSurat(link.href);
+            });
+        }
+
+        if (wrapPager) {
+            wrapPager.addEventListener('click', function (e) {
+                const link = e.target.closest('a');
+                if (!link || !link.href) return;
+                e.preventDefault();
+                clearTimeout(timerDebounce);
+                muatDataArsipSurat(link.href);
+            });
+        }
+
+        sinkronBatasTanggal();
+        perbaruiIndikatorFilter();
     }
-};
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initArsipSuratKeluar);
+    } else {
+        initArsipSuratKeluar();
+    }
+})();
 </script>
 <?= $this->endSection() ?>

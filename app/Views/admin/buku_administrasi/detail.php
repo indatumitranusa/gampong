@@ -211,7 +211,7 @@ foreach ($rows as $itemRow) {
     }
 
     /* Modal Form Buku Administrasi */
-    .buku-modal-backdrop {
+    #modalFormBuku.buku-modal-backdrop {
         position: fixed;
         inset: 0;
         background: rgba(15, 23, 42, 0.58);
@@ -221,14 +221,15 @@ foreach ($rows as $itemRow) {
         justify-content: center;
         padding: 16px;
         z-index: 99990;
+        box-sizing: border-box;
     }
-    .buku-modal-backdrop.terbuka {
+    #modalFormBuku.buku-modal-backdrop.terbuka {
         display: flex;
     }
-    .buku-modal-box {
+    #modalFormBuku .buku-modal-box {
         width: 100%;
-        max-width: 720px;
-        max-height: 92vh;
+        max-width: 740px;
+        max-height: 90vh;
         display: flex;
         flex-direction: column;
         background: #ffffff;
@@ -236,8 +237,10 @@ foreach ($rows as $itemRow) {
         border: 1px solid #e2e8f0;
         box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.32);
         overflow: hidden;
+        box-sizing: border-box;
     }
-    .buku-modal-head {
+    #modalFormBuku .buku-modal-head {
+        flex-shrink: 0;
         padding: 15px 20px;
         border-bottom: 1px solid #e2e8f0;
         background: #f8fafc;
@@ -246,34 +249,70 @@ foreach ($rows as $itemRow) {
         justify-content: space-between;
         gap: 12px;
     }
-    .buku-modal-body {
-        padding: 18px 20px;
-        overflow-y: auto;
+    #modalFormBuku #formEntriBuku {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+        margin: 0;
     }
-    .buku-modal-body .form-grup {
+    #modalFormBuku .buku-modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+        box-sizing: border-box;
+    }
+    #modalFormBuku .buku-modal-body .form-grup {
+        display: flex;
+        flex-direction: column;
         margin-bottom: 0;
+        min-width: 0;
     }
-    .buku-modal-body .form-label {
+    #modalFormBuku .buku-modal-body .form-label {
         display: block;
         font-size: 0.81rem;
         font-weight: 600;
         color: #334155;
         margin-bottom: 5px;
+        line-height: 1.3;
     }
-    .buku-modal-body .form-kontrol {
+    #modalFormBuku .buku-modal-body .form-kontrol {
+        display: block;
         width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
         font-family: inherit;
         font-size: 0.85rem;
+        line-height: 1.4;
+        color: #0f172a;
+        background-color: #ffffff;
+        border: 1px solid #cbd5e1;
         border-radius: 8px;
+        padding: 7px 11px;
+        margin: 0;
     }
-    .buku-modal-body select.form-kontrol,
-    .buku-modal-body input.form-kontrol {
+    #modalFormBuku .buku-modal-body select.form-kontrol,
+    #modalFormBuku .buku-modal-body input.form-kontrol {
         height: 38px;
+        min-height: 38px;
     }
-    .buku-modal-foot {
+    #modalFormBuku .buku-modal-body textarea.form-kontrol {
+        height: auto;
+        min-height: 70px;
+        resize: vertical;
+    }
+    #modalFormBuku .buku-modal-body .form-kontrol:focus {
+        outline: none;
+        border-color: var(--warna-utama, #0f766e);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+    }
+    #modalFormBuku .buku-modal-foot {
+        flex-shrink: 0;
         padding: 13px 20px;
         border-top: 1px solid #e2e8f0;
         background: #f8fafc;
@@ -281,7 +320,7 @@ foreach ($rows as $itemRow) {
         justify-content: flex-end;
         gap: 8px;
     }
-    .buku-form-seksi {
+    #modalFormBuku .buku-form-seksi {
         font-size: 0.75rem;
         font-weight: 700;
         text-transform: uppercase;
@@ -291,27 +330,32 @@ foreach ($rows as $itemRow) {
         border-bottom: 1px dashed #cbd5e1;
         margin-top: 4px;
     }
-    .buku-grid-2 {
+    #modalFormBuku .buku-grid-2 {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
     }
-    .buku-grid-3 {
+    #modalFormBuku .buku-grid-3 {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 12px;
     }
-    .buku-grid-4 {
+    #modalFormBuku .buku-grid-4 {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 10px;
     }
+    #modalFormBuku .buku-grid-2 > *,
+    #modalFormBuku .buku-grid-3 > *,
+    #modalFormBuku .buku-grid-4 > * {
+        min-width: 0;
+    }
     @media (max-width: 640px) {
-        .buku-grid-2,
-        .buku-grid-3 {
+        #modalFormBuku .buku-grid-2,
+        #modalFormBuku .buku-grid-3 {
             grid-template-columns: 1fr;
         }
-        .buku-grid-4 {
+        #modalFormBuku .buku-grid-4 {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
@@ -354,11 +398,11 @@ foreach ($rows as $itemRow) {
             </form>
         <?php endif; ?>
 
-        <a href="<?= site_url('admin/buku-administrasi/cetak/' . $slug . $queryEkstra . ($tahunFilter !== '' ? ($queryEkstra !== '' ? '&' : '?') . 'tahun=' . esc($tahunFilter) : '')) ?>" target="_blank" class="tombol tombol-garis tombol-kecil">
+        <a id="btnCetakBuku" href="<?= site_url('admin/buku-administrasi/cetak/' . $slug . $queryEkstra . ($tahunFilter !== '' ? ($queryEkstra !== '' ? '&' : '?') . 'tahun=' . esc($tahunFilter) : '')) ?>" target="_blank" class="tombol tombol-garis tombol-kecil">
             Cetak Resmi
         </a>
 
-        <a href="<?= site_url('admin/buku-administrasi/ekspor-excel/' . $slug . $queryEkstra) ?>" class="tombol tombol-netral tombol-kecil">
+        <a id="btnEksporBuku" href="<?= site_url('admin/buku-administrasi/ekspor-excel/' . $slug . $queryEkstra) ?>" class="tombol tombol-netral tombol-kecil">
             Ekspor Excel
         </a>
 
@@ -371,7 +415,7 @@ foreach ($rows as $itemRow) {
 </div>
 
 <!-- Ringkasan Statistik Buku -->
-<div class="buku-stat-strip">
+<div id="stripStatBuku" class="buku-stat-strip">
     <div class="buku-stat-item">
         <div class="buku-stat-label">Total Catatan Ditampilkan</div>
         <div class="buku-stat-nilai"><?= number_format($totalEntri, 0, ',', '.') ?></div>
@@ -420,25 +464,33 @@ foreach ($rows as $itemRow) {
         </div>
     <?php endif; ?>
 
-    <!-- Bilah Penyaringan -->
-    <form method="get" action="<?= site_url('admin/buku-administrasi/buku/' . $slug) ?>" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px;">
+    <!-- Bilah Penyaringan Live -->
+    <form id="formFilterBuku" method="get" action="<?= site_url('admin/buku-administrasi/buku/' . $slug) ?>" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px;">
         <?php if ($slug === 'agenda'): ?>
             <input type="hidden" name="tab" value="<?= esc($tabAgenda) ?>">
         <?php endif; ?>
 
-        <select name="tahun" class="form-kontrol" style="width: 150px;">
+        <select id="selectTahunBuku" name="tahun" class="form-kontrol" style="width: 150px;">
             <option value="">Semua Tahun</option>
             <?php foreach ($tahunOpsi as $th): ?>
                 <option value="<?= $th ?>" <?= (string) $th === $tahunFilter ? 'selected' : '' ?>>Tahun <?= $th ?></option>
             <?php endforeach; ?>
         </select>
 
-        <input type="text" name="q" value="<?= esc($kataKunci) ?>" placeholder="Cari nomor, nama, tentang, lokasi, atau keterangan..." class="form-kontrol" style="flex: 1; min-width: 230px;" data-no-format>
+        <div style="position: relative; flex: 1; min-width: 230px; display: flex; align-items: center;">
+            <input type="text" id="inputCariLiveBuku" name="q" value="<?= esc($kataKunci) ?>" placeholder="Ketik untuk mencari nomor, nama, tentang, lokasi, atau keterangan..." class="form-kontrol" style="width: 100%; padding-right: 88px;" data-no-format autocomplete="off">
+            <span id="statusCariLiveBuku" style="position: absolute; right: 11px; font-size: 0.74rem; font-weight: 600; color: var(--warna-utama, #0f766e); pointer-events: none;"></span>
+        </div>
 
         <button type="submit" class="tombol tombol-utama tombol-kecil">Saring Data</button>
-        <?php if ($tahunFilter !== '' || $kataKunci !== ''): ?>
-            <a href="<?= site_url('admin/buku-administrasi/buku/' . $slug . $queryEkstra) ?>" class="tombol tombol-netral tombol-kecil">Reset</a>
-        <?php endif; ?>
+        <a
+            id="btnResetFilterBuku"
+            href="<?= site_url('admin/buku-administrasi/buku/' . $slug . $queryEkstra) ?>"
+            class="tombol tombol-netral tombol-kecil"
+            style="<?= ($tahunFilter !== '' || $kataKunci !== '') ? '' : 'display: none;' ?>"
+        >
+            Reset
+        </a>
     </form>
 
     <!-- Tabel Register Terstruktur -->
@@ -540,7 +592,7 @@ foreach ($rows as $itemRow) {
                     </tr>
                 <?php endif; ?>
             </thead>
-            <tbody>
+            <tbody id="tbodyBukuAdministrasi">
                 <?php if (empty($rows)): ?>
                     <tr>
                         <td colspan="10" style="text-align: center; padding: 32px 16px; color: var(--warna-redup);">
@@ -1312,12 +1364,156 @@ foreach ($rows as $itemRow) {
 
         const modal      = document.getElementById('modalFormBuku');
         const form       = document.getElementById('formEntriBuku');
+        const modalBody  = modal ? modal.querySelector('.buku-modal-body') : null;
         const judulModal = document.getElementById('judulModalFormBuku');
         const fieldId    = document.getElementById('fieldBukuId');
         const btnTambah  = document.getElementById('btnTambahEntriBuku');
         const btnTutup   = document.getElementById('btnTutupModalBuku');
         const btnBatal   = document.getElementById('btnBatalModalBuku');
 
+        // 1. Pencarian Live & Filter Tahun Tanpa Kehilangan Fokus
+        const formFilter      = document.getElementById('formFilterBuku');
+        const selectTahun     = document.getElementById('selectTahunBuku');
+        const inputCariLive   = document.getElementById('inputCariLiveBuku');
+        const statusCariLive  = document.getElementById('statusCariLiveBuku');
+        const btnResetFilter  = document.getElementById('btnResetFilterBuku');
+        const tbodyBuku       = document.getElementById('tbodyBukuAdministrasi');
+        let timerCariLive     = null;
+        let ctrlCariLive      = null;
+        let timerStatusLive   = null;
+
+        function perbaruiTombolReset() {
+            if (!btnResetFilter) return;
+            const adaTahun = selectTahun && selectTahun.value !== '';
+            const adaKata  = inputCariLive && inputCariLive.value.trim() !== '';
+            btnResetFilter.style.display = (adaTahun || adaKata) ? '' : 'none';
+        }
+
+        async function jalankanFilterLiveBuku() {
+            if (!formFilter || !tbodyBuku) return;
+
+            if (ctrlCariLive) {
+                ctrlCariLive.abort();
+            }
+            ctrlCariLive = new AbortController();
+
+            const actionUrl = new URL(formFilter.getAttribute('action') || window.location.href, window.location.origin);
+            const params    = new URLSearchParams(new FormData(formFilter));
+            actionUrl.search = params.toString();
+
+            if (statusCariLive) {
+                clearTimeout(timerStatusLive);
+                statusCariLive.textContent = 'Mencari...';
+            }
+            tbodyBuku.style.opacity = '0.55';
+            tbodyBuku.style.transition = 'opacity 0.15s ease';
+
+            try {
+                const respon = await fetch(actionUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    signal: ctrlCariLive.signal,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                if (!respon.ok) {
+                    throw new Error('HTTP ' + respon.status);
+                }
+
+                const htmlTeks = await respon.text();
+                const docBaru  = new DOMParser().parseFromString(htmlTeks, 'text/html');
+                const tbodyBaru = docBaru.querySelector('#tbodyBukuAdministrasi');
+
+                if (!tbodyBaru) {
+                    window.location.href = actionUrl.toString();
+                    return;
+                }
+
+                tbodyBuku.innerHTML = tbodyBaru.innerHTML;
+
+                const stripBaru = docBaru.querySelector('#stripStatBuku');
+                const stripLama = document.querySelector('#stripStatBuku');
+                if (stripBaru && stripLama) {
+                    stripLama.innerHTML = stripBaru.innerHTML;
+                }
+
+                const btnCetakBaru = docBaru.querySelector('#btnCetakBuku');
+                const btnCetakLama = document.querySelector('#btnCetakBuku');
+                if (btnCetakBaru && btnCetakLama) {
+                    btnCetakLama.setAttribute('href', btnCetakBaru.getAttribute('href') || '');
+                }
+
+                const btnEksporBaru = docBaru.querySelector('#btnEksporBuku');
+                const btnEksporLama = document.querySelector('#btnEksporBuku');
+                if (btnEksporBaru && btnEksporLama) {
+                    btnEksporLama.setAttribute('href', btnEksporBaru.getAttribute('href') || '');
+                }
+
+                perbaruiTombolReset();
+
+                if (typeof window.renderIkon === 'function') {
+                    window.renderIkon(tbodyBuku);
+                }
+
+                if (window.history && typeof window.history.replaceState === 'function') {
+                    window.history.replaceState({ pjaxUrl: actionUrl.toString() }, document.title, actionUrl.toString());
+                }
+
+                if (statusCariLive) {
+                    statusCariLive.textContent = 'Selesai';
+                    timerStatusLive = setTimeout(function () {
+                        statusCariLive.textContent = '';
+                    }, 1200);
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                if (statusCariLive) {
+                    statusCariLive.textContent = 'Gagal memuat';
+                }
+            } finally {
+                tbodyBuku.style.opacity = '1';
+            }
+        }
+
+        if (inputCariLive && formFilter) {
+            inputCariLive.addEventListener('input', function () {
+                clearTimeout(timerCariLive);
+                if (statusCariLive) {
+                    clearTimeout(timerStatusLive);
+                    statusCariLive.textContent = 'Mengetik...';
+                }
+                timerCariLive = setTimeout(jalankanFilterLiveBuku, 300);
+            });
+        }
+
+        if (selectTahun && formFilter) {
+            selectTahun.addEventListener('change', function () {
+                clearTimeout(timerCariLive);
+                jalankanFilterLiveBuku();
+            });
+        }
+
+        if (formFilter) {
+            formFilter.addEventListener('submit', function (e) {
+                e.preventDefault();
+                clearTimeout(timerCariLive);
+                jalankanFilterLiveBuku();
+            });
+        }
+
+        if (btnResetFilter && formFilter) {
+            btnResetFilter.addEventListener('click', function (e) {
+                e.preventDefault();
+                clearTimeout(timerCariLive);
+                if (selectTahun) selectTahun.value = '';
+                if (inputCariLive) inputCariLive.value = '';
+                jalankanFilterLiveBuku();
+            });
+        }
+
+        // 2. Modal Tambah & Ubah Catatan
         if (!modal || !form) return;
 
         if (modal.parentElement !== document.body) {
@@ -1326,6 +1522,7 @@ foreach ($rows as $itemRow) {
 
         function bukaModal() {
             modal.classList.add('terbuka');
+            if (modalBody) modalBody.scrollTop = 0;
         }
 
         function tutupModal() {
@@ -1348,18 +1545,27 @@ foreach ($rows as $itemRow) {
             if (e.target === modal) tutupModal();
         });
 
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && modal.classList.contains('terbuka')) {
-                tutupModal();
-            }
-        });
+        if (!window.__bukuModalEscBound) {
+            window.__bukuModalEscBound = true;
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    const m = document.getElementById('modalFormBuku');
+                    if (m && m.classList.contains('terbuka')) {
+                        m.classList.remove('terbuka');
+                    }
+                }
+            });
+        }
 
-        document.querySelectorAll('.btn-ubah-entri-buku').forEach(function (btn) {
-            btn.addEventListener('click', function () {
+        if (tbodyBuku) {
+            tbodyBuku.addEventListener('click', function (e) {
+                const btn = e.target.closest('.btn-ubah-entri-buku');
+                if (!btn) return;
+
                 let data = {};
                 try {
-                    data = JSON.parse(this.getAttribute('data-row') || '{}');
-                } catch (e) {
+                    data = JSON.parse(btn.getAttribute('data-row') || '{}');
+                } catch (err) {
                     data = {};
                 }
 
@@ -1369,14 +1575,18 @@ foreach ($rows as $itemRow) {
 
                 Object.keys(data).forEach(function (kunci) {
                     const input = document.getElementById('f_' + kunci);
-                    if (input && data[kunci] !== null) {
-                        input.value = data[kunci];
+                    if (!input || data[kunci] === null || data[kunci] === undefined) return;
+
+                    let nilai = String(data[kunci]);
+                    if (input.type === 'date') {
+                        nilai = (nilai === '0000-00-00' || nilai.startsWith('0000-00-00')) ? '' : nilai.slice(0, 10);
                     }
+                    input.value = nilai;
                 });
 
                 bukaModal();
             });
-        });
+        }
     }
 
     if (document.readyState === 'loading') {
