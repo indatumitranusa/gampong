@@ -16,16 +16,23 @@ $urlKembali    = $valProg > 0
 
 $petaKonfigProgram = [];
 foreach ($daftarProgram as $prog) {
-    $pid = (int) $prog['id'];
+    $pid                     = (int) $prog['id'];
     $petaKonfigProgram[$pid] = [
-        'nominal' => (int) ($prog['nominal_bantuan'] ?? 0),
-        'konfig'  => \App\Models\BansosPenerimaModel::getKonfigurasiPeriodeProgram($prog['periode_salur'] ?? 'Triwulan'),
+        'nominal'        => (int) ($prog['nominal_bantuan'] ?? 0),
+        'periode_salur'  => (string) ($prog['periode_salur'] ?? 'Triwulan (3 Bulan)'),
+        'sasaran_target' => strtoupper(trim((string) ($prog['sasaran_target'] ?? 'KK'))),
+        'konfig'         => \App\Models\BansosPenerimaModel::getKonfigurasiPeriodeProgram($prog['periode_salur'] ?? 'Triwulan (3 Bulan)'),
     ];
 }
 
-$periodeTerpilihAwal = [];
-foreach (($riwayatTerpilih ?? []) as $rw) {
-    $periodeTerpilihAwal[] = (int) ($rw['periode_ke'] ?? 0);
+$oldPeriodeKe = old('periode_ke');
+if (is_array($oldPeriodeKe)) {
+    $periodeTerpilihAwal = array_map('intval', $oldPeriodeKe);
+} else {
+    $periodeTerpilihAwal = [];
+    foreach (($riwayatTerpilih ?? []) as $rw) {
+        $periodeTerpilihAwal[] = (int) ($rw['periode_ke'] ?? 0);
+    }
 }
 ?>
 
@@ -33,7 +40,7 @@ foreach (($riwayatTerpilih ?? []) as $rw) {
     <div class="kartu-header">
         <div>
             <div class="kartu-judul"><?= $isUbah ? 'Ubah Data Penerima & Penyaluran Bansos' : 'Tambah Penerima Bansos Warga' ?></div>
-            <div class="kartu-sub">Checklist bulan atau triwulan penyaluran otomatis menyesuaikan jadwal program yang dipilih</div>
+            <div class="kartu-sub">Pilihan periode penyaluran otomatis mengikuti konfigurasi program bansos yang dipilih</div>
         </div>
         <a href="<?= esc($urlKembali) ?>" class="tombol tombol-netral tombol-kecil">
             &larr; Kembali
@@ -76,6 +83,7 @@ foreach (($riwayatTerpilih ?? []) as $rw) {
                 </div>
             </div>
         <?php else : ?>
+            <input type="hidden" id="fieldIdPendudukBansos" value="<?= (int) ($penerima['id_penduduk'] ?? 0) ?>">
             <div style="background: #f8fafc; border: 1px solid var(--warna-batas); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;">
                 <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--warna-redup);">Identitas Penerima Manfaat</div>
                 <div style="font-size: 15px; font-weight: 700; color: var(--warna-teks); margin-top: 2px;">
@@ -89,17 +97,47 @@ foreach (($riwayatTerpilih ?? []) as $rw) {
             </div>
         <?php endif; ?>
 
+        <!-- Notifikasi Peringatan Penerima Ganda (NIK / Satu KK) -->
+        <div
+            id="boxNotifDuplikatBansos"
+            role="alert"
+            style="display: none; background: #fef2f2; border: 1.5px solid #ef4444; color: #991b1b; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;"
+        >
+            <div style="display: flex; align-items: flex-start; gap: 10px;">
+                <span data-ikon="peringatan" style="color: #dc2626; flex-shrink: 0; margin-top: 2px;"></span>
+                <div>
+                    <div id="judulNotifDuplikatBansos" style="font-weight: 700; font-size: 13.5px; color: #7f1d1d;">
+                        Tidak Boleh Double Penerima pada Program Bansos Ini
+                    </div>
+                    <div id="pesanNotifDuplikatBansos" style="font-size: 12.5px; line-height: 1.45; margin-top: 3px;"></div>
+                </div>
+            </div>
+        </div>
+
         <div class="grid-2" style="margin-bottom: 14px;">
             <div class="form-grup">
                 <label class="form-label" for="id_program">Program Bantuan Sosial *</label>
                 <select id="id_program" name="id_program" class="form-kontrol" required>
                     <option value="">-- Pilih Program Bansos --</option>
                     <?php foreach ($daftarProgram as $prog) : ?>
-                        <option value="<?= (int) $prog['id'] ?>" <?= $valProg === (int) $prog['id'] ? 'selected' : '' ?>>
-                            <?= esc($prog['nama_program']) ?> (<?= esc($prog['tahun_anggaran']) ?> · <?= esc($prog['periode_salur']) ?>)
+                        <?php
+                        $pidOpt    = (int) $prog['id'];
+                        $infoOpt   = $petaKonfigProgram[$pidOpt];
+                        $konfigOpt = $infoOpt['konfig'];
+                        $labelSas  = $infoOpt['sasaran_target'] === 'KK' ? 'Per KK' : 'Individu';
+                        ?>
+                        <option
+                            value="<?= $pidOpt ?>"
+                            data-nominal="<?= (int) $infoOpt['nominal'] ?>"
+                            data-sasaran="<?= esc($infoOpt['sasaran_target']) ?>"
+                            data-konfig="<?= esc(json_encode($konfigOpt, JSON_UNESCAPED_UNICODE)) ?>"
+                            <?= $valProg === $pidOpt ? 'selected' : '' ?>
+                        >
+                            <?= esc($prog['nama_program']) ?> (<?= esc($prog['tahun_anggaran']) ?> &bull; <?= esc($konfigOpt['nama_jenis']) ?> &bull; <?= esc($labelSas) ?>)
                         </option>
                     <?php endforeach; ?>
                 </select>
+                <div id="infoKonfigProgramForm" style="font-size: 11.5px; color: #0f766e; font-weight: 600; margin-top: 5px; display: none;"></div>
             </div>
 
             <div class="form-grup">
@@ -114,6 +152,7 @@ foreach (($riwayatTerpilih ?? []) as $rw) {
             </div>
         </div>
 
+        <!-- Panel Checklist Dinamis Mengikuti Periode Penyaluran Program -->
         <div
             id="panelChecklistFormBansos"
             style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin-bottom: 16px;"
@@ -196,7 +235,7 @@ foreach (($riwayatTerpilih ?? []) as $rw) {
 
         <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--warna-batas);">
             <a href="<?= esc($urlKembali) ?>" class="tombol tombol-netral tombol-kecil">Batal</a>
-            <button type="submit" class="tombol tombol-utama tombol-kecil">
+            <button type="submit" id="btnSubmitBansosWarga" class="tombol tombol-utama tombol-kecil">
                 <span data-ikon="centang" class="ikon-kecil"></span>
                 <span><?= $isUbah ? 'Simpan Perubahan' : 'Simpan Penerima' ?></span>
             </button>
@@ -205,233 +244,386 @@ foreach (($riwayatTerpilih ?? []) as $rw) {
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+(function () {
     const petaKonfigProgram = <?= json_encode($petaKonfigProgram, JSON_UNESCAPED_UNICODE) ?>;
+    const kecualiIdEdit     = <?= $isUbah ? (int) ($penerima['id'] ?? 0) : 0 ?>;
     let terpilihAwal        = <?= json_encode($periodeTerpilihAwal) ?>;
 
-    const selectProgram      = document.getElementById('id_program');
-    const panelChecklist     = document.getElementById('panelChecklistFormBansos');
-    const judulChecklist     = document.getElementById('judulChecklistForm');
-    const infoSisaChecklist  = document.getElementById('infoSisaChecklistForm');
-    const akumulasiChecklist = document.getElementById('akumulasiChecklistForm');
-    const gridChecklist      = document.getElementById('gridChecklistForm');
-    const btnCentangSemua    = document.getElementById('btnFormCentangSemua');
-    const btnKosongkan       = document.getElementById('btnFormKosongkan');
+    function inisialisasiFormBansos() {
+        const selectProgram      = document.getElementById('id_program');
+        const inputTahun         = document.getElementById('tahun_penerima');
+        const fieldId            = document.getElementById('fieldIdPendudukBansos');
+        const boxNotifDuplikat   = document.getElementById('boxNotifDuplikatBansos');
+        const judulNotifDuplikat = document.getElementById('judulNotifDuplikatBansos');
+        const pesanNotifDuplikat = document.getElementById('pesanNotifDuplikatBansos');
+        const btnSubmit          = document.getElementById('btnSubmitBansosWarga');
+        const formBansos         = document.getElementById('formBansosWarga');
 
-    let dataProgramAktif = null;
+        const infoKonfigSub      = document.getElementById('infoKonfigProgramForm');
+        const panelChecklist     = document.getElementById('panelChecklistFormBansos');
+        const judulChecklist     = document.getElementById('judulChecklistForm');
+        const infoSisaChecklist  = document.getElementById('infoSisaChecklistForm');
+        const akumulasiChecklist = document.getElementById('akumulasiChecklistForm');
+        const gridChecklist      = document.getElementById('gridChecklistForm');
+        const btnCentangSemua    = document.getElementById('btnFormCentangSemua');
+        const btnKosongkan       = document.getElementById('btnFormKosongkan');
 
-    function formatRupiah(angka) {
-        return 'Rp ' + Math.round(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    }
+        if (!selectProgram || !panelChecklist || !gridChecklist) return;
 
-    function perbaruiHitunganChecklistForm() {
-        if (!dataProgramAktif || !gridChecklist) return;
+        let dataProgramAktif  = null;
+        let adaKonflikGanda   = false;
+        let pesanKonflikGanda = '';
+        let cekAbortCtrl      = null;
 
-        const semuaBox    = gridChecklist.querySelectorAll('input[type="checkbox"]');
-        const terpilihBox = gridChecklist.querySelectorAll('input[type="checkbox"]:checked');
-        const jumlahSudah = terpilihBox.length;
-        const konfig      = dataProgramAktif.konfig;
-        const totalTarget = parseInt(konfig.total_target, 10) || semuaBox.length;
-        const sisa        = Math.max(0, totalTarget - jumlahSudah);
-        const satuan      = konfig.satuan || 'Tahap';
-        const nominalUnit = parseFloat(dataProgramAktif.nominal) || 0;
+        function setStatusDuplikat(isDuplikat, tipe, pesan, tampilkanToastNotif) {
+            adaKonflikGanda   = !!isDuplikat;
+            pesanKonflikGanda = pesan || '';
 
-        semuaBox.forEach(function (cb) {
-            const kartu = cb.closest('label');
-            if (!kartu) return;
-            if (cb.checked) {
-                kartu.style.background = '#f0fdfa';
-                kartu.style.borderColor = '#0f766e';
+            if (adaKonflikGanda) {
+                if (judulNotifDuplikat) {
+                    judulNotifDuplikat.textContent = tipe === 'KK'
+                        ? 'Tidak Boleh Double Penerima dalam Satu Kartu Keluarga (KK)'
+                        : 'NIK Sudah Terdaftar pada Program Bansos Ini';
+                }
+                if (pesanNotifDuplikat) {
+                    pesanNotifDuplikat.textContent = pesanKonflikGanda;
+                }
+                if (boxNotifDuplikat) {
+                    boxNotifDuplikat.style.display = 'block';
+                }
+                if (btnSubmit) {
+                    btnSubmit.disabled = true;
+                    btnSubmit.style.opacity = '0.55';
+                    btnSubmit.style.cursor = 'not-allowed';
+                }
+                if (tampilkanToastNotif && typeof window.tampilkanToast === 'function') {
+                    window.tampilkanToast(pesanKonflikGanda, 'bahaya');
+                }
             } else {
-                kartu.style.background = '#ffffff';
-                kartu.style.borderColor = '#cbd5e1';
+                if (boxNotifDuplikat) {
+                    boxNotifDuplikat.style.display = 'none';
+                }
+                if (btnSubmit) {
+                    btnSubmit.disabled = false;
+                    btnSubmit.style.opacity = '';
+                    btnSubmit.style.cursor = '';
+                }
             }
-        });
-
-        if (jumlahSudah === 0) {
-            infoSisaChecklist.textContent = 'Belum Salur (0/' + totalTarget + ' ' + satuan + ' · Sisa ' + totalTarget + ' ' + satuan + ' lagi)';
-            infoSisaChecklist.style.color = '#d97706';
-        } else if (jumlahSudah >= totalTarget) {
-            infoSisaChecklist.textContent = 'Tersalur Semua (' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' · Lunas 100%)';
-            infoSisaChecklist.style.color = '#0f766e';
-        } else {
-            infoSisaChecklist.textContent = 'Sudah Salur ' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' (Sisa ' + sisa + ' ' + satuan + ' lagi)';
-            infoSisaChecklist.style.color = '#0369a1';
         }
 
-        akumulasiChecklist.textContent = 'Akumulasi: ' + formatRupiah(jumlahSudah * nominalUnit);
-    }
+        function periksaDuplikatPenerima(tampilkanToastNotif) {
+            const idProg = parseInt(selectProgram.value || '0', 10);
+            const idPend = parseInt((fieldId && fieldId.value) || '0', 10);
+            const tahun  = parseInt((inputTahun && inputTahun.value) || '<?= date('Y') ?>', 10);
 
-    function renderChecklistProgram(idProg, daftarTerpilih) {
-        const infoProg = petaKonfigProgram[idProg];
-        if (!infoProg) {
-            panelChecklist.style.display = 'none';
-            gridChecklist.innerHTML = '';
-            dataProgramAktif = null;
-            return;
-        }
-
-        dataProgramAktif = infoProg;
-        const konfig = infoProg.konfig;
-
-        judulChecklist.textContent = 'Checklist Penyaluran ' + konfig.nama_jenis + ' (' + formatRupiah(infoProg.nominal) + ' / ' + konfig.satuan + ')';
-        gridChecklist.innerHTML = '';
-
-        (konfig.items || []).forEach(function (item) {
-            const ke         = parseInt(item.ke, 10);
-            const labelKartu = document.createElement('label');
-            labelKartu.style.cssText = 'display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; user-select: none; background: #ffffff;';
-
-            const cb = document.createElement('input');
-            cb.type    = 'checkbox';
-            cb.name    = 'periode_ke[]';
-            cb.value   = String(ke);
-            cb.checked = daftarTerpilih.includes(ke);
-            cb.style.marginTop = '3px';
-            cb.addEventListener('change', perbaruiHitunganChecklistForm);
-
-            const wrap = document.createElement('div');
-            const jdl  = document.createElement('div');
-            jdl.style.cssText = 'font-size: 12.5px; font-weight: 700; color: #0f172a;';
-            jdl.textContent = item.label_pendek || item.label;
-
-            const ket = document.createElement('div');
-            ket.style.cssText = 'font-size: 11px; color: #64748b;';
-            ket.textContent = item.keterangan || '';
-
-            wrap.appendChild(jdl);
-            wrap.appendChild(ket);
-            labelKartu.appendChild(cb);
-            labelKartu.appendChild(wrap);
-            gridChecklist.appendChild(labelKartu);
-        });
-
-        panelChecklist.style.display = 'block';
-        perbaruiHitunganChecklistForm();
-    }
-
-    if (selectProgram) {
-        if (selectProgram.value) {
-            renderChecklistProgram(parseInt(selectProgram.value, 10), terpilihAwal);
-        }
-
-        selectProgram.addEventListener('change', function () {
-            const pid = parseInt(this.value, 10) || 0;
-            terpilihAwal = [];
-            renderChecklistProgram(pid, []);
-        });
-    }
-
-    if (btnCentangSemua) {
-        btnCentangSemua.addEventListener('click', function () {
-            gridChecklist.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = true; });
-            perbaruiHitunganChecklistForm();
-        });
-    }
-
-    if (btnKosongkan) {
-        btnKosongkan.addEventListener('click', function () {
-            gridChecklist.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
-            perbaruiHitunganChecklistForm();
-        });
-    }
-
-    <?php if (! $isUbah) : ?>
-    const inputCari    = document.getElementById('inputCariPendudukBansos');
-    const boxHasil     = document.getElementById('hasilCariPendudukBansos');
-    const fieldId      = document.getElementById('fieldIdPendudukBansos');
-    const kartuPreview = document.getElementById('kartuPreviewPendudukBansos');
-    const prevNama     = document.getElementById('prevNamaPenduduk');
-    const prevDetail   = document.getElementById('prevDetailPenduduk');
-    const btnGanti     = document.getElementById('btnGantiPendudukBansos');
-    const formBansos   = document.getElementById('formBansosWarga');
-
-    if (inputCari && boxHasil && fieldId) {
-        let timer = null;
-
-        function pilihPenduduk(item) {
-            fieldId.value = item.id;
-            prevNama.textContent = item.nama_lengkap;
-            prevDetail.textContent = 'NIK: ' + (item.nik || '-') + ' • No. KK: ' + (item.nomor_kk || '-') + ' • Dusun ' + (item.nama_dusun || '-');
-            kartuPreview.style.display = 'block';
-            inputCari.parentElement.style.display = 'none';
-            boxHasil.style.display = 'none';
-        }
-
-        if (btnGanti) {
-            btnGanti.addEventListener('click', function () {
-                fieldId.value = '';
-                kartuPreview.style.display = 'none';
-                inputCari.parentElement.style.display = 'block';
-                inputCari.value = '';
-                inputCari.focus();
-            });
-        }
-
-        inputCari.addEventListener('input', function () {
-            const q = this.value.trim();
-            clearTimeout(timer);
-
-            if (q.length < 2) {
-                boxHasil.style.display = 'none';
-                boxHasil.innerHTML = '';
+            if (idProg <= 0 || idPend <= 0) {
+                setStatusDuplikat(false, '', '', false);
                 return;
             }
 
-            timer = setTimeout(function () {
-                fetch('<?= site_url('admin/bansos/warga/cari-penduduk') ?>?q=' + encodeURIComponent(q), {
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                })
-                .then(function (r) { return r.json(); })
-                .then(function (list) {
-                    boxHasil.innerHTML = '';
-                    if (!Array.isArray(list) || list.length === 0) {
-                        boxHasil.innerHTML = '<div style="padding: 12px 14px; font-size: 13px; color: #64748b;">Data penduduk tidak ditemukan.</div>';
-                        boxHasil.style.display = 'block';
-                        return;
-                    }
-
-                    list.forEach(function (item) {
-                        const row = document.createElement('div');
-                        row.style.cssText = 'padding: 10px 14px; border-bottom: 1px solid #f1f5f9; cursor: pointer;';
-                        row.innerHTML =
-                            '<div style="font-weight: 700; font-size: 13.5px; color: #0f172a;"></div>' +
-                            '<div style="font-size: 12px; color: #64748b; margin-top: 2px;"></div>';
-                        row.children[0].textContent = item.nama_lengkap;
-                        row.children[1].textContent = 'NIK: ' + (item.nik || '-') + ' | KK: ' + (item.nomor_kk || '-') + ' | Dusun ' + (item.nama_dusun || '-');
-
-                        row.addEventListener('mouseenter', function () { row.style.background = '#f8fafc'; });
-                        row.addEventListener('mouseleave', function () { row.style.background = '#ffffff'; });
-                        row.addEventListener('click', function () { pilihPenduduk(item); });
-
-                        boxHasil.appendChild(row);
-                    });
-
-                    boxHasil.style.display = 'block';
-                });
-            }, 250);
-        });
-
-        document.addEventListener('click', function (e) {
-            if (!boxHasil.contains(e.target) && e.target !== inputCari) {
-                boxHasil.style.display = 'none';
+            if (cekAbortCtrl) {
+                cekAbortCtrl.abort();
             }
+            cekAbortCtrl = new AbortController();
+
+            const params = new URLSearchParams({
+                id_program: String(idProg),
+                id_penduduk: String(idPend),
+                tahun_penerima: String(tahun),
+                kecuali_id: String(kecualiIdEdit)
+            });
+
+            fetch('<?= site_url('admin/bansos/warga/cek-duplikat') ?>?' + params.toString(), {
+                signal: cekAbortCtrl.signal,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.duplikat) {
+                    setStatusDuplikat(true, res.tipe || '', res.pesan || 'Penerima ganda terdeteksi.', tampilkanToastNotif);
+                } else {
+                    setStatusDuplikat(false, '', '', false);
+                }
+            })
+            .catch(function (err) {
+                if (err.name !== 'AbortError') {
+                    setStatusDuplikat(false, '', '', false);
+                }
+            });
+        }
+
+        function formatRupiah(angka) {
+            return 'Rp ' + Math.round(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function ambilInfoProgramDariSelect() {
+            const val = String(selectProgram.value || '').trim();
+            if (!val) return null;
+
+            const optTerpilih = selectProgram.options[selectProgram.selectedIndex];
+            if (optTerpilih && optTerpilih.dataset && optTerpilih.dataset.konfig) {
+                try {
+                    const konfigParsed  = JSON.parse(optTerpilih.dataset.konfig);
+                    const nominalParsed = parseFloat(optTerpilih.dataset.nominal || '0') || 0;
+                    const sasaranParsed = optTerpilih.dataset.sasaran || 'KK';
+                    if (konfigParsed && Array.isArray(konfigParsed.items)) {
+                        return {
+                            nominal: nominalParsed,
+                            sasaran_target: sasaranParsed,
+                            konfig: konfigParsed
+                        };
+                    }
+                } catch (e) {}
+            }
+
+            return petaKonfigProgram[val] || petaKonfigProgram[parseInt(val, 10)] || null;
+        }
+
+        function perbaruiHitunganChecklistForm() {
+            if (!dataProgramAktif || !gridChecklist) return;
+
+            const semuaBox    = gridChecklist.querySelectorAll('input[type="checkbox"]');
+            const terpilihBox = gridChecklist.querySelectorAll('input[type="checkbox"]:checked');
+            const jumlahSudah = terpilihBox.length;
+            const konfig      = dataProgramAktif.konfig;
+            const totalTarget = parseInt(konfig.total_target, 10) || semuaBox.length;
+            const sisa        = Math.max(0, totalTarget - jumlahSudah);
+            const satuan      = konfig.satuan || 'Tahap';
+            const nominalUnit = parseFloat(dataProgramAktif.nominal) || 0;
+
+            semuaBox.forEach(function (cb) {
+                const kartu = cb.closest('label');
+                if (!kartu) return;
+                if (cb.checked) {
+                    kartu.style.background = '#f0fdfa';
+                    kartu.style.borderColor = '#0f766e';
+                } else {
+                    kartu.style.background = '#ffffff';
+                    kartu.style.borderColor = '#cbd5e1';
+                }
+            });
+
+            if (jumlahSudah === 0) {
+                infoSisaChecklist.textContent = 'Belum Salur (0/' + totalTarget + ' ' + satuan + ' · Sisa ' + totalTarget + ' ' + satuan + ' lagi)';
+                infoSisaChecklist.style.color = '#d97706';
+            } else if (jumlahSudah >= totalTarget) {
+                infoSisaChecklist.textContent = 'Tersalur Semua (' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' · Lunas 100%)';
+                infoSisaChecklist.style.color = '#0f766e';
+            } else {
+                infoSisaChecklist.textContent = 'Sudah Salur ' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' (Sisa ' + sisa + ' ' + satuan + ' lagi)';
+                infoSisaChecklist.style.color = '#0369a1';
+            }
+
+            akumulasiChecklist.textContent = 'Akumulasi: ' + formatRupiah(jumlahSudah * nominalUnit);
+        }
+
+        function renderChecklistProgram(daftarTerpilih) {
+            const infoProg = ambilInfoProgramDariSelect();
+            if (!infoProg || !infoProg.konfig) {
+                panelChecklist.style.display = 'none';
+                if (infoKonfigSub) {
+                    infoKonfigSub.style.display = 'none';
+                    infoKonfigSub.textContent = '';
+                }
+                gridChecklist.innerHTML = '';
+                dataProgramAktif = null;
+                return;
+            }
+
+            dataProgramAktif = infoProg;
+            const konfig     = infoProg.konfig;
+            const teksSasaran = infoProg.sasaran_target === 'KK'
+                ? 'Sasaran: Per Keluarga (1 KK Maks. 1 Penerima)'
+                : 'Sasaran: Per Individu / Jiwa';
+
+            if (infoKonfigSub) {
+                infoKonfigSub.style.display = 'block';
+                infoKonfigSub.textContent = 'Jadwal: ' + konfig.nama_jenis + ' (' + konfig.total_target + ' ' + konfig.satuan + ') · ' + teksSasaran;
+            }
+
+            judulChecklist.textContent = 'Checklist Penyaluran ' + konfig.nama_jenis + ' (' + formatRupiah(infoProg.nominal) + ' / ' + konfig.satuan + ')';
+            gridChecklist.innerHTML = '';
+
+            (konfig.items || []).forEach(function (item) {
+                const ke         = parseInt(item.ke, 10);
+                const labelKartu = document.createElement('label');
+                labelKartu.style.cssText = 'display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; user-select: none; background: #ffffff; transition: all 0.15s ease;';
+
+                const cb = document.createElement('input');
+                cb.type    = 'checkbox';
+                cb.name    = 'periode_ke[]';
+                cb.value   = String(ke);
+                cb.checked = daftarTerpilih.includes(ke);
+                cb.style.marginTop = '3px';
+                cb.addEventListener('change', perbaruiHitunganChecklistForm);
+
+                const wrap = document.createElement('div');
+                const jdl  = document.createElement('div');
+                jdl.style.cssText = 'font-size: 12.5px; font-weight: 700; color: #0f172a;';
+                jdl.textContent = item.label_pendek || item.label;
+
+                const ket = document.createElement('div');
+                ket.style.cssText = 'font-size: 11px; color: #64748b; margin-top: 1px;';
+                ket.textContent = item.keterangan || '';
+
+                wrap.appendChild(jdl);
+                wrap.appendChild(ket);
+                labelKartu.appendChild(cb);
+                labelKartu.appendChild(wrap);
+                gridChecklist.appendChild(labelKartu);
+            });
+
+            panelChecklist.style.display = 'block';
+            perbaruiHitunganChecklistForm();
+        }
+
+        if (selectProgram.value) {
+            renderChecklistProgram(terpilihAwal);
+            periksaDuplikatPenerima(false);
+        }
+
+        selectProgram.addEventListener('change', function () {
+            terpilihAwal = [];
+            renderChecklistProgram([]);
+            periksaDuplikatPenerima(true);
         });
+
+        if (inputTahun) {
+            inputTahun.addEventListener('change', function () {
+                periksaDuplikatPenerima(true);
+            });
+        }
+
+        if (btnCentangSemua) {
+            btnCentangSemua.addEventListener('click', function () {
+                gridChecklist.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = true; });
+                perbaruiHitunganChecklistForm();
+            });
+        }
+
+        if (btnKosongkan) {
+            btnKosongkan.addEventListener('click', function () {
+                gridChecklist.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
+                perbaruiHitunganChecklistForm();
+            });
+        }
+
+        <?php if (! $isUbah) : ?>
+        const inputCari    = document.getElementById('inputCariPendudukBansos');
+        const boxHasil     = document.getElementById('hasilCariPendudukBansos');
+        const kartuPreview = document.getElementById('kartuPreviewPendudukBansos');
+        const prevNama     = document.getElementById('prevNamaPenduduk');
+        const prevDetail   = document.getElementById('prevDetailPenduduk');
+        const btnGanti     = document.getElementById('btnGantiPendudukBansos');
+
+        if (inputCari && boxHasil && fieldId) {
+            let timer = null;
+
+            function pilihPenduduk(item) {
+                fieldId.value = item.id;
+                prevNama.textContent = item.nama_lengkap;
+                prevDetail.textContent = 'NIK: ' + (item.nik || '-') + ' • No. KK: ' + (item.nomor_kk || '-') + ' • Dusun ' + (item.nama_dusun || '-');
+                kartuPreview.style.display = 'block';
+                inputCari.parentElement.style.display = 'none';
+                boxHasil.style.display = 'none';
+                periksaDuplikatPenerima(true);
+            }
+
+            if (btnGanti) {
+                btnGanti.addEventListener('click', function () {
+                    fieldId.value = '';
+                    kartuPreview.style.display = 'none';
+                    inputCari.parentElement.style.display = 'block';
+                    inputCari.value = '';
+                    setStatusDuplikat(false, '', '', false);
+                    inputCari.focus();
+                });
+            }
+
+            inputCari.addEventListener('input', function () {
+                const q = this.value.trim();
+                clearTimeout(timer);
+
+                if (q.length < 2) {
+                    boxHasil.style.display = 'none';
+                    boxHasil.innerHTML = '';
+                    return;
+                }
+
+                timer = setTimeout(function () {
+                    fetch('<?= site_url('admin/bansos/warga/cari-penduduk') ?>?q=' + encodeURIComponent(q), {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (list) {
+                        boxHasil.innerHTML = '';
+                        if (!Array.isArray(list) || list.length === 0) {
+                            boxHasil.innerHTML = '<div style="padding: 12px 14px; font-size: 13px; color: #64748b;">Data penduduk tidak ditemukan.</div>';
+                            boxHasil.style.display = 'block';
+                            return;
+                        }
+
+                        list.forEach(function (item) {
+                            const row = document.createElement('div');
+                            row.style.cssText = 'padding: 10px 14px; border-bottom: 1px solid #f1f5f9; cursor: pointer;';
+                            row.innerHTML =
+                                '<div style="font-weight: 700; font-size: 13.5px; color: #0f172a;"></div>' +
+                                '<div style="font-size: 12px; color: #64748b; margin-top: 2px;"></div>';
+                            row.children[0].textContent = item.nama_lengkap;
+                            row.children[1].textContent = 'NIK: ' + (item.nik || '-') + ' | KK: ' + (item.nomor_kk || '-') + ' | Dusun ' + (item.nama_dusun || '-');
+
+                            row.addEventListener('mouseenter', function () { row.style.background = '#f8fafc'; });
+                            row.addEventListener('mouseleave', function () { row.style.background = '#ffffff'; });
+                            row.addEventListener('click', function () { pilihPenduduk(item); });
+
+                            boxHasil.appendChild(row);
+                        });
+
+                        boxHasil.style.display = 'block';
+                    });
+                }, 250);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!boxHasil.contains(e.target) && e.target !== inputCari) {
+                    boxHasil.style.display = 'none';
+                }
+            });
+        }
+        <?php endif; ?>
 
         if (formBansos) {
             formBansos.addEventListener('submit', function (e) {
-                if (!fieldId.value) {
+                if (fieldId && !fieldId.value) {
                     e.preventDefault();
                     if (typeof window.tampilkanToast === 'function') {
                         window.tampilkanToast('Silakan cari dan pilih data penduduk terlebih dahulu.', 'peringatan');
                     }
-                    inputCari.focus();
+                    const inputCariEl = document.getElementById('inputCariPendudukBansos');
+                    if (inputCariEl) inputCariEl.focus();
+                    return;
+                }
+
+                if (adaKonflikGanda) {
+                    e.preventDefault();
+                    if (boxNotifDuplikat) {
+                        boxNotifDuplikat.style.display = 'block';
+                        boxNotifDuplikat.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                    if (typeof window.tampilkanToast === 'function') {
+                        window.tampilkanToast(pesanKonflikGanda, 'bahaya');
+                    }
                 }
             });
         }
     }
-    <?php endif; ?>
-});
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', inisialisasiFormBansos);
+    } else {
+        inisialisasiFormBansos();
+    }
+})();
 </script>
 
 <?= $this->endSection() ?>

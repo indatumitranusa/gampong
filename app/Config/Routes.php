@@ -124,6 +124,7 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     // Bansos Warga
     $routes->get('warga', 'BansosController::warga');
     $routes->get('warga/tambah', 'BansosController::tambahWarga');
+    $routes->get('warga/cek-duplikat', 'Admin\BansosController::cekDuplikatWarga');
     $routes->post('warga/simpan', 'BansosController::simpanWarga');
     $routes->get('warga/ubah/(:num)', 'BansosController::ubahWarga/$1');
     $routes->post('warga/perbarui/(:num)', 'BansosController::perbaruiWarga/$1');

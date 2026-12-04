@@ -19,6 +19,10 @@ if ($rawSekdes === '') {
 }
 $labelSekdes = strtoupper($rawSekdes);
 
+$konfigDipilih = ! empty($programDipilih)
+    ? \App\Models\BansosPenerimaModel::getKonfigurasiPeriodeProgram($programDipilih['periode_salur'] ?? 'Triwulan (3 Bulan)')
+    : null;
+
 $totalSemuaNominal = 0.0;
 ?>
 <!DOCTYPE html>
@@ -54,7 +58,14 @@ $totalSemuaNominal = 0.0;
 <div class="judul-dokumen">
     <h2>LAPORAN PENYALURAN BANTUAN SOSIAL <?= esc($tahunLabel . $periodeLabel) ?></h2>
     <div>
-        <?= ! empty($programDipilih['nama_program']) ? 'Program: ' . esc($programDipilih['nama_program']) . ' (' . esc($programDipilih['sumber_dana'] ?? '-') . ')' : 'Seluruh Program Bantuan Sosial' ?>
+        <?php if (! empty($programDipilih['nama_program']) && $konfigDipilih !== null) : ?>
+            Program: <strong><?= esc($programDipilih['nama_program']) ?></strong>
+            (<?= esc($programDipilih['sumber_dana'] ?? '-') ?> &bull;
+            Jadwal: <?= esc($konfigDipilih['nama_jenis']) ?> &bull;
+            Nominal: Rp <?= number_format((float) ($programDipilih['nominal_bantuan'] ?? 0), 0, ',', '.') ?> / <?= esc($konfigDipilih['satuan']) ?>)
+        <?php else : ?>
+            Seluruh Program Bantuan Sosial
+        <?php endif; ?>
     </div>
 </div>
 
@@ -80,7 +91,7 @@ $totalSemuaNominal = 0.0;
         <?php else : ?>
             <?php foreach ($daftarPenerima as $i => $b) : ?>
                 <?php
-                $konfig        = $b['konfig_periode'] ?? \App\Models\BansosPenerimaModel::getKonfigurasiPeriodeProgram($b['periode_salur'] ?? 'Triwulan');
+                $konfig        = $b['konfig_periode'] ?? \App\Models\BansosPenerimaModel::getKonfigurasiPeriodeProgram($b['periode_salur'] ?? 'Triwulan (3 Bulan)');
                 $targetUnit    = (int) ($b['target_periode'] ?? $konfig['total_target']);
                 $jumlahSudah   = (int) ($b['jumlah_sudah_unit'] ?? 0);
                 $sisaUnit      = (int) ($b['sisa_periode'] ?? max(0, $targetUnit - $jumlahSudah));
@@ -90,11 +101,11 @@ $totalSemuaNominal = 0.0;
                 $daftarLabel   = array_column($rentangSalur, 'label');
 
                 if ($jumlahSudah <= 0) {
-                    $statusTeks = 'BELUM SALUR (Sisa ' . $targetUnit . ' ' . $konfig['satuan'] . ')';
+                    $statusTeks = 'BELUM SALUR (0/' . $targetUnit . ' ' . $konfig['satuan'] . ')';
                 } elseif ($jumlahSudah >= $targetUnit) {
                     $statusTeks = 'TERSALUR SEMUA (' . $jumlahSudah . '/' . $targetUnit . ' ' . $konfig['satuan'] . ')';
                 } else {
-                    $statusTeks = 'SUDAH SALUR ' . $jumlahSudah . '/' . $targetUnit . ' (Sisa ' . $sisaUnit . ')';
+                    $statusTeks = 'SUDAH SALUR ' . $jumlahSudah . '/' . $targetUnit . ' ' . $konfig['satuan'] . ' (Sisa ' . $sisaUnit . ' ' . $konfig['satuan'] . ')';
                 }
                 ?>
                 <tr>

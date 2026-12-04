@@ -320,10 +320,9 @@ class BansosController extends BaseController
         $daftarPenerima   = $this->penerimaModel->lampirkanRiwayatSalur($daftarPenerima);
         $daftarTabProgram = $this->penerimaModel->getDaftarTabProgram($tahunAktif, $terkunciDusun);
 
-        // Hitung total penerima untuk tab "Semua Program"
-        $filterSemuaProg       = $filter;
+        $filterSemuaProg               = $filter;
         $filterSemuaProg['id_program'] = '';
-        $totalSemuaProgram     = (int) $this->penerimaModel->buildQueryLengkap($filterSemuaProg, $terkunciDusun)->countAllResults();
+        $totalSemuaProgram             = (int) $this->penerimaModel->buildQueryLengkap($filterSemuaProg, $terkunciDusun)->countAllResults();
 
         $programTabAktif = null;
         if ($filter['id_program'] !== '') {
@@ -344,10 +343,10 @@ class BansosController extends BaseController
             }
         }
 
-        $statistik      = $this->penerimaModel->getStatistikPenyaluran($filter, $terkunciDusun);
-        $rekapKategori  = $this->penerimaModel->getRekapAkumulasiPerKategori($tahunRekapAktif, $terkunciDusun);
-        $daftarProgram  = $this->programModel->orderBy('tahun_anggaran', 'DESC')->orderBy('nama_program', 'ASC')->findAll();
-        $daftarDusun    = $this->ambilDaftarDusun();
+        $statistik     = $this->penerimaModel->getStatistikPenyaluran($filter, $terkunciDusun);
+        $rekapKategori = $this->penerimaModel->getRekapAkumulasiPerKategori($tahunRekapAktif, $terkunciDusun);
+        $daftarProgram = $this->programModel->orderBy('tahun_anggaran', 'DESC')->orderBy('nama_program', 'ASC')->findAll();
+        $daftarDusun   = $this->ambilDaftarDusun();
 
         return view('admin/bansos/warga/index', [
             'judul_halaman'     => 'Data Penerima & Penyaluran Bansos',
@@ -370,6 +369,23 @@ class BansosController extends BaseController
             'totalHalaman'      => max(1, (int) ceil($totalData / $perPage)),
             'terkunciDusun'     => $terkunciDusun,
         ]);
+    }
+
+    public function cekDuplikatWarga()
+    {
+        $idProgram     = (int) $this->request->getGet('id_program');
+        $idPenduduk    = (int) $this->request->getGet('id_penduduk');
+        $tahunPenerima = (int) ($this->request->getGet('tahun_penerima') ?: date('Y'));
+        $kecualiId     = (int) $this->request->getGet('kecuali_id');
+
+        $hasil = $this->penerimaModel->cekDuplikatPenerima(
+            $idProgram,
+            $idPenduduk,
+            $tahunPenerima,
+            $kecualiId > 0 ? $kecualiId : null
+        );
+
+        return $this->response->setJSON($hasil);
     }
 
     public function simpanPenyaluran()
@@ -559,7 +575,7 @@ class BansosController extends BaseController
 
         $idProgram  = (int) $this->request->getPost('id_program');
         $idPenduduk = (int) $this->request->getPost('id_penduduk');
-        $tahun      = (int) $this->request->getPost('tahun_penerima');
+        $tahun      = (int) ($this->request->getPost('tahun_penerima') ?: date('Y'));
 
         $program  = $this->programModel->find($idProgram);
         $penduduk = $this->db->table('penduduk')->where('id', $idPenduduk)->get()->getRowArray();
@@ -568,44 +584,38 @@ class BansosController extends BaseController
             return redirect()->back()->withInput()->with('error', 'Program bansos atau data penduduk belum dipilih dengan benar.');
         }
 
-        $admin      = perangkat_login();
-        $idKeluarga = $penduduk['id_keluarga'] ?? $penduduk['keluarga_id'] ?? $penduduk['id_kk'] ?? $penduduk['kk_id'] ?? null;
-        $idDusun    = $penduduk['id_dusun'] ?? $penduduk['dusun_id'] ?? null;
+        $admin   = perangkat_login();
+        $idDusun = $penduduk['id_dusun'] ?? $penduduk['dusun_id'] ?? null;
 
         if (filter_dusun_aktif() && (int) $idDusun !== (int) ($admin['id_dusun'] ?? 0)) {
             return redirect()->back()->withInput()->with('error', 'Penduduk tersebut bukan warga di wilayah dusun yang ditugaskan.');
         }
 
-        $cekDuplikat = $this->penerimaModel
-            ->where('id_program', $idProgram)
-            ->where('tahun_penerima', $tahun)
-            ->whereIn('status_penerima', ['aktif', 'usulan']);
-
-        if (($program['sasaran_target'] ?? 'INDIVIDU') === 'KK' && ! empty($idKeluarga)) {
-            $cekDuplikat->where('id_keluarga', (int) $idKeluarga);
-        } else {
-            $cekDuplikat->where('id_penduduk', $idPenduduk);
+        $cek = $this->penerimaModel->cekDuplikatPenerima($idProgram, $idPenduduk, $tahun);
+        if (! empty($cek['duplikat'])) {
+            return redirect()->back()->withInput()->with('error', $cek['pesan']);
         }
 
-        if ($cekDuplikat->countAllResults() > 0) {
-            $labelSasaran = ($program['sasaran_target'] ?? '') === 'KK' ? 'Keluarga (KK)' : 'Penduduk';
-            return redirect()->back()->withInput()->with('error', $labelSasaran . ' ini sudah terdaftar aktif/usulan pada program dan tahun tersebut.');
-        }
+        $idKeluarga = ! empty($cek['id_keluarga'])
+            ? (int) $cek['id_keluarga']
+            : (int) ($penduduk['id_keluarga'] ?? $penduduk['keluarga_id'] ?? $penduduk['id_kk'] ?? $penduduk['kk_id'] ?? 0);
+
+        $tanggalPenetapan = trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d');
 
         $idPenerimaBaru = (int) $this->penerimaModel->insert([
             'id_program'         => $idProgram,
             'id_penduduk'        => $idPenduduk,
-            'id_keluarga'        => ! empty($idKeluarga) ? (int) $idKeluarga : null,
+            'id_keluarga'        => $idKeluarga > 0 ? $idKeluarga : null,
             'id_dusun'           => ! empty($idDusun) ? (int) $idDusun : null,
             'tahun_penerima'     => $tahun,
             'nomor_rekening_kks' => trim((string) $this->request->getPost('nomor_rekening_kks')) ?: null,
             'status_penerima'    => trim((string) $this->request->getPost('status_penerima')) ?: 'aktif',
-            'tanggal_penetapan'  => trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d'),
+            'tanggal_penetapan'  => $tanggalPenetapan,
             'keterangan'         => trim((string) $this->request->getPost('keterangan')) ?: null,
             'dibuat_oleh'        => (int) ($admin['id'] ?? 0) ?: null,
         ], true);
 
-        $konfig            = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan');
+        $konfig            = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan (3 Bulan)');
         $periodeKeRaw      = $this->request->getPost('periode_ke');
         $periodeKeTerpilih = is_array($periodeKeRaw) ? array_map('intval', $periodeKeRaw) : [];
 
@@ -615,7 +625,7 @@ class BansosController extends BaseController
             $tahun,
             $konfig,
             $periodeKeTerpilih,
-            trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d'),
+            $tanggalPenetapan,
             (float) ($program['nominal_bantuan'] ?? 0),
             'Tunai Langsung',
             null
@@ -636,9 +646,11 @@ class BansosController extends BaseController
             return redirect()->to(site_url('admin/bansos/warga'))->with('error', 'Data penerima bansos tidak ditemukan.');
         }
 
+        $konfigProgram   = BansosPenerimaModel::getKonfigurasiPeriodeProgram($penerima['periode_salur'] ?? 'Triwulan (3 Bulan)');
         $daftarProgram   = $this->programModel->orderBy('tahun_anggaran', 'DESC')->orderBy('nama_program', 'ASC')->findAll();
         $riwayatTerpilih = $this->db->table('bansos_penyaluran')
             ->where('id_penerima', $id)
+            ->where('jenis_periode', $konfigProgram['jenis'])
             ->orderBy('periode_ke', 'ASC')
             ->get()
             ->getResultArray();
@@ -664,37 +676,47 @@ class BansosController extends BaseController
             return redirect()->to(site_url('admin/bansos/warga'))->with('error', 'Data penerima bansos tidak ditemukan.');
         }
 
-        $idProgram = (int) $this->request->getPost('id_program');
-        $tahun     = (int) $this->request->getPost('tahun_penerima');
-        $program   = $this->programModel->find($idProgram);
+        $idProgram  = (int) $this->request->getPost('id_program');
+        $tahun      = (int) ($this->request->getPost('tahun_penerima') ?: $penerima['tahun_penerima']);
+        $idPenduduk = (int) ($penerima['id_penduduk'] ?? 0);
+        $program    = $this->programModel->find($idProgram);
+
+        if (! $program) {
+            return redirect()->back()->withInput()->with('error', 'Program bansos belum dipilih dengan benar.');
+        }
+
+        $cek = $this->penerimaModel->cekDuplikatPenerima($idProgram, $idPenduduk, $tahun, $id);
+        if (! empty($cek['duplikat'])) {
+            return redirect()->back()->withInput()->with('error', $cek['pesan']);
+        }
+
+        $tanggalPenetapan = trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d');
 
         $this->penerimaModel->update($id, [
             'id_program'         => $idProgram,
             'tahun_penerima'     => $tahun,
             'nomor_rekening_kks' => trim((string) $this->request->getPost('nomor_rekening_kks')) ?: null,
-            'status_penerima'    => trim((string) $this->request->getPost('status_penerima')),
-            'tanggal_penetapan'  => trim((string) $this->request->getPost('tanggal_penetapan')) ?: null,
+            'status_penerima'    => trim((string) $this->request->getPost('status_penerima')) ?: 'aktif',
+            'tanggal_penetapan'  => $tanggalPenetapan,
             'keterangan'         => trim((string) $this->request->getPost('keterangan')) ?: null,
         ]);
 
-        if ($program) {
-            $konfig            = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan');
-            $periodeKeRaw      = $this->request->getPost('periode_ke');
-            $periodeKeTerpilih = is_array($periodeKeRaw) ? array_map('intval', $periodeKeRaw) : [];
+        $konfig            = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan (3 Bulan)');
+        $periodeKeRaw      = $this->request->getPost('periode_ke');
+        $periodeKeTerpilih = is_array($periodeKeRaw) ? array_map('intval', $periodeKeRaw) : [];
 
-            $this->sinkronkanChecklistPenyaluran(
-                $id,
-                $idProgram,
-                $tahun,
-                $konfig,
-                $periodeKeTerpilih,
-                trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d'),
-                (float) ($program['nominal_bantuan'] ?? 0),
-                'Tunai Langsung',
-                null
-            );
-            $this->perbaruiRingkasanTahapPenerima($id, $idProgram);
-        }
+        $this->sinkronkanChecklistPenyaluran(
+            $id,
+            $idProgram,
+            $tahun,
+            $konfig,
+            $periodeKeTerpilih,
+            $tanggalPenetapan,
+            (float) ($program['nominal_bantuan'] ?? 0),
+            'Tunai Langsung',
+            null
+        );
+        $this->perbaruiRingkasanTahapPenerima($id, $idProgram);
 
         return redirect()->to(site_url('admin/bansos/warga?id_program=' . $idProgram))->with('sukses', 'Data penerima & checklist penyaluran berhasil diperbarui.');
     }
@@ -863,7 +885,9 @@ class BansosController extends BaseController
         $rows  = $this->db->table('bansos_program')->select('DISTINCT(tahun_anggaran) AS th', false)->orderBy('th', 'DESC')->get()->getResultArray();
         $tahun = [(int) date('Y')];
         foreach ($rows as $r) {
-            if ((int) $r['th'] > 1900) $tahun[] = (int) $r['th'];
+            if ((int) $r['th'] > 1900) {
+                $tahun[] = (int) $r['th'];
+            }
         }
         rsort($tahun, SORT_NUMERIC);
         return array_values(array_unique($tahun));
@@ -908,7 +932,9 @@ class BansosController extends BaseController
     private function ambilDaftarDusun(): array
     {
         $tabelDusun = $this->db->tableExists('wilayah_dusun') ? 'wilayah_dusun' : ($this->db->tableExists('dusun') ? 'dusun' : null);
-        if ($tabelDusun === null) return [];
+        if ($tabelDusun === null) {
+            return [];
+        }
         return $this->db->table($tabelDusun)->orderBy('id', 'ASC')->get()->getResultArray();
     }
 }

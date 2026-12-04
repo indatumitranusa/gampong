@@ -25,10 +25,295 @@ class BansosPenerimaModel extends Model
         'dibuat_oleh',
     ];
 
+    /**
+     * Memeriksa apakah penduduk (NIK sama) atau anggota lain dalam satu KK
+     * (jika program bersasaran KK) sudah terdaftar pada program & tahun yang sama.
+     */
+    public function cekDuplikatPenerima(int $idProgram, int $idPenduduk, int $tahunPenerima, ?int $kecualiId = null): array
+    {
+        if ($idProgram <= 0 || $idPenduduk <= 0) {
+            return ['duplikat' => false];
+        }
+
+        $db      = $this->db;
+        $program = $db->table('bansos_program')->where('id', $idProgram)->get()->getRowArray();
+        if (! $program) {
+            return ['duplikat' => false];
+        }
+
+        $kolomPenduduk = $db->tableExists('penduduk') ? $db->getFieldNames('penduduk') : [];
+        $tabelKk       = null;
+        foreach (['keluarga', 'kartu_keluarga', 'kk', 'data_keluarga'] as $kandidatKk) {
+            if ($db->tableExists($kandidatKk)) {
+                $tabelKk = $kandidatKk;
+                break;
+            }
+        }
+
+        $kolomNoKkTbl = null;
+        if ($tabelKk !== null) {
+            $kolomKk      = $db->getFieldNames($tabelKk);
+            $kolomNoKkTbl = in_array('nomor_kk', $kolomKk, true) ? 'nomor_kk'
+                : (in_array('no_kk', $kolomKk, true) ? 'no_kk' : null);
+        }
+
+        $fkKkPenduduk = null;
+        foreach (['id_keluarga', 'keluarga_id', 'id_kk', 'kk_id'] as $kandidatFk) {
+            if (in_array($kandidatFk, $kolomPenduduk, true)) {
+                $fkKkPenduduk = $kandidatFk;
+                break;
+            }
+        }
+
+        // Ambil profil lengkap penduduk yang akan didaftarkan
+        $bPend = $db->table('penduduk p')
+            ->select('p.id, p.nik, p.nama_lengkap')
+            ->where('p.id', $idPenduduk);
+
+        if ($fkKkPenduduk !== null) {
+            $bPend->select("p.{$fkKkPenduduk} AS id_keluarga_penduduk", false);
+        }
+
+        if ($tabelKk !== null && $kolomNoKkTbl !== null && $fkKkPenduduk !== null) {
+            $bPend->join($tabelKk . ' k', "k.id = p.{$fkKkPenduduk}", 'left', false);
+            if (in_array('nomor_kk', $kolomPenduduk, true)) {
+                $bPend->select("COALESCE(k.{$kolomNoKkTbl}, p.nomor_kk) AS nomor_kk_penduduk", false);
+            } elseif (in_array('no_kk', $kolomPenduduk, true)) {
+                $bPend->select("COALESCE(k.{$kolomNoKkTbl}, p.no_kk) AS nomor_kk_penduduk", false);
+            } else {
+                $bPend->select("k.{$kolomNoKkTbl} AS nomor_kk_penduduk", false);
+            }
+        } elseif (in_array('nomor_kk', $kolomPenduduk, true)) {
+            $bPend->select('p.nomor_kk AS nomor_kk_penduduk');
+        } elseif (in_array('no_kk', $kolomPenduduk, true)) {
+            $bPend->select('p.no_kk AS nomor_kk_penduduk');
+        }
+
+        $penduduk = $bPend->get()->getRowArray();
+        if (! $penduduk) {
+            return ['duplikat' => false];
+        }
+
+        $nikTarget        = trim((string) ($penduduk['nik'] ?? ''));
+        $idKeluargaTarget = (int) ($penduduk['id_keluarga_penduduk'] ?? 0);
+        $nomorKkTarget    = trim((string) ($penduduk['nomor_kk_penduduk'] ?? ''));
+
+        if ($idKeluargaTarget <= 0 && $nomorKkTarget !== '' && $tabelKk !== null && $kolomNoKkTbl !== null) {
+            $rowKk = $db->table($tabelKk)->select('id')->where($kolomNoKkTbl, $nomorKkTarget)->get()->getRowArray();
+            if ($rowKk) {
+                $idKeluargaTarget = (int) $rowKk['id'];
+            }
+        }
+
+        // 1. Cek duplikat NIK / penduduk yang sama pada program & tahun yang sama
+        $bCekNik = $db->table('bansos_penerima bp')
+            ->select('bp.id, bp.status_penerima, bp.tahun_penerima, p.nik, p.nama_lengkap')
+            ->join('penduduk p', 'p.id = bp.id_penduduk', 'left')
+            ->where('bp.id_program', $idProgram)
+            ->where('bp.tahun_penerima', $tahunPenerima);
+
+        if ($kecualiId !== null && $kecualiId > 0) {
+            $bCekNik->where('bp.id !=', $kecualiId);
+        }
+
+        $bCekNik->groupStart()
+            ->where('bp.id_penduduk', $idPenduduk);
+        if ($nikTarget !== '') {
+            $bCekNik->orWhere('p.nik', $nikTarget);
+        }
+        $bCekNik->groupEnd();
+
+        $sudahAdaNik = $bCekNik->get()->getRowArray();
+        if ($sudahAdaNik) {
+            $namaProg = (string) ($program['nama_program'] ?? 'program ini');
+            $nikTeks  = $nikTarget !== '' ? $nikTarget : (string) ($sudahAdaNik['nik'] ?? '-');
+            $namaTeks = (string) ($sudahAdaNik['nama_lengkap'] ?? $penduduk['nama_lengkap'] ?? '-');
+            $stTeks   = strtoupper((string) ($sudahAdaNik['status_penerima'] ?? 'aktif'));
+
+            return [
+                'duplikat'    => true,
+                'tipe'        => 'NIK',
+                'id_keluarga' => $idKeluargaTarget,
+                'nomor_kk'    => $nomorKkTarget,
+                'pesan'       => "NIK {$nikTeks} ({$namaTeks}) sudah pernah terdaftar pada program {$namaProg} tahun {$tahunPenerima} (Status: {$stTeks}). Tidak boleh menerima program bansos yang sama.",
+            ];
+        }
+
+        // 2. Jika sasaran program adalah Keluarga (KK), cek apakah ada anggota lain dalam 1 KK yang sudah terdaftar
+        $sasaranTarget = strtoupper(trim((string) ($program['sasaran_target'] ?? 'KK')));
+        if ($sasaranTarget === 'KK' && ($idKeluargaTarget > 0 || $nomorKkTarget !== '')) {
+            $bCekKk = $db->table('bansos_penerima bp')
+                ->select('bp.id, bp.status_penerima, bp.tahun_penerima, p.nik, p.nama_lengkap')
+                ->join('penduduk p', 'p.id = bp.id_penduduk', 'left')
+                ->where('bp.id_program', $idProgram)
+                ->where('bp.tahun_penerima', $tahunPenerima);
+
+            if ($kecualiId !== null && $kecualiId > 0) {
+                $bCekKk->where('bp.id !=', $kecualiId);
+            }
+
+            $ekspresiNoKk = null;
+            if ($tabelKk !== null && $kolomNoKkTbl !== null) {
+                $joinKk = $fkKkPenduduk !== null
+                    ? "k.id = COALESCE(bp.id_keluarga, p.{$fkKkPenduduk})"
+                    : 'k.id = bp.id_keluarga';
+                $bCekKk->join($tabelKk . ' k', $joinKk, 'left', false);
+
+                if (in_array('nomor_kk', $kolomPenduduk, true)) {
+                    $ekspresiNoKk = "COALESCE(k.{$kolomNoKkTbl}, p.nomor_kk)";
+                } elseif (in_array('no_kk', $kolomPenduduk, true)) {
+                    $ekspresiNoKk = "COALESCE(k.{$kolomNoKkTbl}, p.no_kk)";
+                } else {
+                    $ekspresiNoKk = "k.{$kolomNoKkTbl}";
+                }
+            } elseif (in_array('nomor_kk', $kolomPenduduk, true)) {
+                $ekspresiNoKk = 'p.nomor_kk';
+            } elseif (in_array('no_kk', $kolomPenduduk, true)) {
+                $ekspresiNoKk = 'p.no_kk';
+            }
+
+            $bCekKk->groupStart();
+            $adaKondisi = false;
+
+            if ($idKeluargaTarget > 0) {
+                $bCekKk->where('bp.id_keluarga', $idKeluargaTarget);
+                $adaKondisi = true;
+
+                if ($fkKkPenduduk !== null) {
+                    $bCekKk->orWhere("p.{$fkKkPenduduk}", $idKeluargaTarget);
+                }
+            }
+
+            if ($nomorKkTarget !== '' && $ekspresiNoKk !== null) {
+                $kkEsc = $db->escape($nomorKkTarget);
+                if ($adaKondisi) {
+                    $bCekKk->orWhere("{$ekspresiNoKk} = {$kkEsc}", null, false);
+                } else {
+                    $bCekKk->where("{$ekspresiNoKk} = {$kkEsc}", null, false);
+                    $adaKondisi = true;
+                }
+            }
+            $bCekKk->groupEnd();
+
+            if ($adaKondisi) {
+                $sudahAdaKk = $bCekKk->get()->getRowArray();
+                if ($sudahAdaKk) {
+                    $namaProg = (string) ($program['nama_program'] ?? 'program ini');
+                    $labelKk  = $nomorKkTarget !== '' ? "Nomor KK {$nomorKkTarget}" : 'Kartu Keluarga yang sama';
+                    $namaAngg = (string) ($sudahAdaKk['nama_lengkap'] ?? '-');
+                    $nikAngg  = (string) ($sudahAdaKk['nik'] ?? '-');
+                    $stAngg   = strtoupper((string) ($sudahAdaKk['status_penerima'] ?? 'aktif'));
+
+                    return [
+                        'duplikat'    => true,
+                        'tipe'        => 'KK',
+                        'id_keluarga' => $idKeluargaTarget,
+                        'nomor_kk'    => $nomorKkTarget,
+                        'pesan'       => "Tidak boleh double penerima pada program bansos ini! {$labelKk} sudah terdaftar atas nama {$namaAngg} (NIK: {$nikAngg}, Status: {$stAngg}) pada program {$namaProg} tahun {$tahunPenerima}.",
+                    ];
+                }
+            }
+        }
+
+        return [
+            'duplikat'    => false,
+            'id_keluarga' => $idKeluargaTarget,
+            'nomor_kk'    => $nomorKkTarget,
+        ];
+    }
+
+    /**
+     * Memetakan pengaturan periode_salur pada Program Bansos menjadi konfigurasi
+     * checklist yang konsisten di Form Warga, Tabel, Modal Salurkan, dan Cetak.
+     */
     public static function getKonfigurasiPeriodeProgram(?string $periodeSalur): array
     {
         $teks = strtolower(trim((string) $periodeSalur));
 
+        // 1. Cek Triwulan lebih dulu (karena "Triwulan (3 Bulan)" mengandung kata "bulan")
+        if (
+            str_contains($teks, 'triwulan')
+            || str_contains($teks, '3 bulan')
+            || str_contains($teks, '3bulan')
+            || str_contains($teks, 'kuartal')
+        ) {
+            return [
+                'jenis'          => 'TRIWULAN',
+                'nama_jenis'     => 'Triwulan (3 Bulan)',
+                'satuan'         => 'Triwulan',
+                'satuan_singkat' => 'TW',
+                'total_target'   => 4,
+                'items'          => [
+                    ['ke' => 1, 'label' => 'Triwulan I', 'label_pendek' => 'Triwulan I', 'keterangan' => 'Jan – Mar'],
+                    ['ke' => 2, 'label' => 'Triwulan II', 'label_pendek' => 'Triwulan II', 'keterangan' => 'Apr – Jun'],
+                    ['ke' => 3, 'label' => 'Triwulan III', 'label_pendek' => 'Triwulan III', 'keterangan' => 'Jul – Sep'],
+                    ['ke' => 4, 'label' => 'Triwulan IV', 'label_pendek' => 'Triwulan IV', 'keterangan' => 'Okt – Des'],
+                ],
+            ];
+        }
+
+        // 2. Cek Semester lebih dulu (karena "Semester (6 Bulan)" juga mengandung kata "bulan")
+        if (
+            str_contains($teks, 'semester')
+            || str_contains($teks, '6 bulan')
+            || str_contains($teks, '6bulan')
+        ) {
+            return [
+                'jenis'          => 'SEMESTER',
+                'nama_jenis'     => 'Semester (6 Bulan)',
+                'satuan'         => 'Semester',
+                'satuan_singkat' => 'Sem',
+                'total_target'   => 2,
+                'items'          => [
+                    ['ke' => 1, 'label' => 'Semester I', 'label_pendek' => 'Semester I', 'keterangan' => 'Jan – Jun'],
+                    ['ke' => 2, 'label' => 'Semester II', 'label_pendek' => 'Semester II', 'keterangan' => 'Jul – Des'],
+                ],
+            ];
+        }
+
+        // 3. Cek Insidentil / Sekali Salur
+        if (
+            str_contains($teks, 'insidentil')
+            || str_contains($teks, 'sekali')
+            || str_contains($teks, '1x salur')
+        ) {
+            return [
+                'jenis'          => 'INSIDENTIL',
+                'nama_jenis'     => 'Insidentil / Sekali Salur',
+                'satuan'         => 'Tahap',
+                'satuan_singkat' => 'Thp',
+                'total_target'   => 1,
+                'items'          => [
+                    [
+                        'ke'           => 1,
+                        'label'        => 'Sekali Salur',
+                        'label_pendek' => 'Sekali Salur',
+                        'keterangan'   => '1x Penyaluran (Insidentil)',
+                    ],
+                ],
+            ];
+        }
+
+        // 4. Cek Tahunan
+        if (str_contains($teks, 'tahun')) {
+            return [
+                'jenis'          => 'TAHUNAN',
+                'nama_jenis'     => 'Tahunan',
+                'satuan'         => 'Tahap',
+                'satuan_singkat' => 'Thp',
+                'total_target'   => 1,
+                'items'          => [
+                    [
+                        'ke'           => 1,
+                        'label'        => 'Tahap Tahunan',
+                        'label_pendek' => 'Tahunan (1x)',
+                        'keterangan'   => '1x Penyaluran per Tahun',
+                    ],
+                ],
+            ];
+        }
+
+        // 5. Cek Bulanan
         if (str_contains($teks, 'bulan')) {
             $namaBulan = [
                 1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -46,48 +331,16 @@ class BansosPenerimaModel extends Model
             }
 
             return [
-                'jenis'        => 'BULANAN',
-                'nama_jenis'   => 'Bulanan',
-                'satuan'       => 'Bulan',
+                'jenis'          => 'BULANAN',
+                'nama_jenis'     => 'Bulanan',
+                'satuan'         => 'Bulan',
                 'satuan_singkat' => 'Bln',
-                'total_target' => 12,
-                'items'        => $items,
+                'total_target'   => 12,
+                'items'          => $items,
             ];
         }
 
-        if (str_contains($teks, 'semester')) {
-            return [
-                'jenis'          => 'SEMESTER',
-                'nama_jenis'     => 'Semester (6 Bulan)',
-                'satuan'         => 'Semester',
-                'satuan_singkat' => 'Sem',
-                'total_target'   => 2,
-                'items'          => [
-                    ['ke' => 1, 'label' => 'Semester I', 'label_pendek' => 'Semester I', 'keterangan' => 'Jan – Jun'],
-                    ['ke' => 2, 'label' => 'Semester II', 'label_pendek' => 'Semester II', 'keterangan' => 'Jul – Des'],
-                ],
-            ];
-        }
-
-        if (str_contains($teks, 'tahun') || str_contains($teks, 'insidentil') || str_contains($teks, 'sekali')) {
-            $isSekali = str_contains($teks, 'insidentil') || str_contains($teks, 'sekali');
-            return [
-                'jenis'          => 'TAHUNAN',
-                'nama_jenis'     => $isSekali ? 'Insidentil / Sekali Salur' : 'Tahunan',
-                'satuan'         => 'Tahap',
-                'satuan_singkat' => 'Thp',
-                'total_target'   => 1,
-                'items'          => [
-                    [
-                        'ke'           => 1,
-                        'label'        => $isSekali ? 'Sekali Salur' : 'Tahap Tahunan',
-                        'label_pendek' => $isSekali ? 'Sekali Salur' : 'Tahunan (1x)',
-                        'keterangan'   => '1x Penyaluran',
-                    ],
-                ],
-            ];
-        }
-
+        // Default fallback: Triwulan
         return [
             'jenis'          => 'TRIWULAN',
             'nama_jenis'     => 'Triwulan (3 Bulan)',
@@ -104,8 +357,7 @@ class BansosPenerimaModel extends Model
     }
 
     /**
-     * Mengelompokkan periode tersalurkan yang berurutan menjadi rentang rapi,
-     * misalnya: "Januari – September", "Januari – April", atau "Triwulan I – III".
+     * Mengelompokkan periode tersalurkan yang berurutan menjadi rentang rapi.
      */
     public static function formatRentangPeriodeTersalurkan(array $riwayatSalur, array $konfig): array
     {
@@ -182,8 +434,8 @@ class BansosPenerimaModel extends Model
 
             $detailTooltip = [];
             foreach ($grp['rows'] as $r) {
-                $tgl = ! empty($r['tanggal_salur']) ? date('d/m/Y', strtotime((string) $r['tanggal_salur'])) : '-';
-                $nom = number_format((float) ($r['nominal_salur'] ?? 0), 0, ',', '.');
+                $tgl             = ! empty($r['tanggal_salur']) ? date('d/m/Y', strtotime((string) $r['tanggal_salur'])) : '-';
+                $nom             = number_format((float) ($r['nominal_salur'] ?? 0), 0, ',', '.');
                 $detailTooltip[] = str_replace('Bulan ', '', (string) $r['label_periode']) . " ({$tgl} · Rp {$nom})";
             }
 
@@ -375,9 +627,6 @@ class BansosPenerimaModel extends Model
         return $daftarPenerima;
     }
 
-    /**
-     * Mengambil daftar tab program bansos beserta jumlah penerima pada tahun/wilayah aktif.
-     */
     public function getDaftarTabProgram(?string $tahun = null, ?int $terkunciDusun = null): array
     {
         $db            = $this->db;
@@ -412,10 +661,10 @@ class BansosPenerimaModel extends Model
 
         $hasil = [];
         foreach ($semuaProgram as $prog) {
-            $pid           = (int) $prog['id'];
-            $jmlPenerima   = $petaJumlah[$pid] ?? 0;
-            $tahunProg     = (string) ($prog['tahun_anggaran'] ?? '');
-            $tampilkanTab  = ($tahun === null || $tahun === '' || $tahun === 'semua')
+            $pid          = (int) $prog['id'];
+            $jmlPenerima  = $petaJumlah[$pid] ?? 0;
+            $tahunProg    = (string) ($prog['tahun_anggaran'] ?? '');
+            $tampilkanTab = ($tahun === null || $tahun === '' || $tahun === 'semua')
                 || ($tahunProg === (string) $tahun)
                 || ($jmlPenerima > 0);
 
