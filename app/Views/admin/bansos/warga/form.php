@@ -18,29 +18,51 @@ $petaKonfigProgram = [];
 foreach ($daftarProgram as $prog) {
     $pid                     = (int) $prog['id'];
     $petaKonfigProgram[$pid] = [
-        'nominal'        => (int) ($prog['nominal_bantuan'] ?? 0),
+        'nominal'        => (float) ($prog['nominal_bantuan'] ?? 0),
         'periode_salur'  => (string) ($prog['periode_salur'] ?? 'Triwulan (3 Bulan)'),
         'sasaran_target' => strtoupper(trim((string) ($prog['sasaran_target'] ?? 'KK'))),
         'konfig'         => \App\Models\BansosPenerimaModel::getKonfigurasiPeriodeProgram($prog['periode_salur'] ?? 'Triwulan (3 Bulan)'),
     ];
 }
 
-$oldPeriodeKe = old('periode_ke');
+$oldPeriodeKe      = old('periode_ke');
+$oldTanggalSalur   = old('tanggal_salur');
+$petaTanggalAwal   = [];
+$periodeTerpilihAwal = [];
+
 if (is_array($oldPeriodeKe)) {
     $periodeTerpilihAwal = array_map('intval', $oldPeriodeKe);
-} else {
-    $periodeTerpilihAwal = [];
-    foreach (($riwayatTerpilih ?? []) as $rw) {
-        $periodeTerpilihAwal[] = (int) ($rw['periode_ke'] ?? 0);
+    if (is_array($oldTanggalSalur)) {
+        foreach ($oldTanggalSalur as $k => $v) {
+            $petaTanggalAwal[(int) $k] = (string) $v;
+        }
     }
+} else {
+    foreach (($riwayatTerpilih ?? []) as $rw) {
+        $ke = (int) ($rw['periode_ke'] ?? 0);
+        if ($ke > 0) {
+            $periodeTerpilihAwal[] = $ke;
+            $tglDb                 = trim((string) ($rw['tanggal_salur'] ?? ''));
+            $petaTanggalAwal[$ke]  = ($tglDb !== '' && $tglDb !== '0000-00-00')
+                ? date('d/m/Y', strtotime($tglDb))
+                : date('d/m/Y');
+        }
+    }
+}
+
+$tglPenetapanRaw = (string) old('tanggal_penetapan', $penerima['tanggal_penetapan'] ?? date('Y-m-d'));
+if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglPenetapanRaw)) {
+    $tglPenetapanDisp = date('d/m/Y', strtotime($tglPenetapanRaw));
+} else {
+    $tglPenetapanDisp = $tglPenetapanRaw !== '' ? $tglPenetapanRaw : date('d/m/Y');
 }
 ?>
 
-<div class="kartu" style="max-width: 840px; margin: 0 auto;">
+<div class="kartu" style="max-width: 860px; margin: 0 auto;">
     <div class="kartu-header">
         <div>
             <div class="kartu-judul"><?= $isUbah ? 'Ubah Data Penerima & Penyaluran Bansos' : 'Tambah Penerima Bansos Warga' ?></div>
-            <div class="kartu-sub">Pilihan periode penyaluran otomatis mengikuti konfigurasi program bansos yang dipilih</div>
+            <div class="kartu-sub">Tanggal penyaluran dapat diisi berbeda untuk setiap periode dalam format <strong>dd/mm/yyyy</strong></div>
         </div>
         <a href="<?= esc($urlKembali) ?>" class="tombol tombol-netral tombol-kecil">
             &larr; Kembali
@@ -128,7 +150,7 @@ if (is_array($oldPeriodeKe)) {
                         ?>
                         <option
                             value="<?= $pidOpt ?>"
-                            data-nominal="<?= (int) $infoOpt['nominal'] ?>"
+                            data-nominal="<?= (float) $infoOpt['nominal'] ?>"
                             data-sasaran="<?= esc($infoOpt['sasaran_target']) ?>"
                             data-konfig="<?= esc(json_encode($konfigOpt, JSON_UNESCAPED_UNICODE)) ?>"
                             <?= $valProg === $pidOpt ? 'selected' : '' ?>
@@ -152,32 +174,32 @@ if (is_array($oldPeriodeKe)) {
             </div>
         </div>
 
-        <!-- Panel Checklist Dinamis Mengikuti Periode Penyaluran Program -->
+        <!-- Panel Checklist Dinamis + Tanggal Berbeda Per Periode (dd/mm/yyyy) -->
         <div
             id="panelChecklistFormBansos"
             style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin-bottom: 16px;"
         >
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
                 <div>
                     <div id="judulChecklistForm" style="font-weight: 700; font-size: 13.5px; color: #0f172a;">
-                        Checklist Penyaluran (Sinkron Program)
+                        Checklist Penyaluran
                     </div>
                     <div id="infoSisaChecklistForm" style="font-size: 12.5px; font-weight: 600; color: #0f766e; margin-top: 2px;">
                         Belum ada periode dicentang
                     </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <div id="akumulasiChecklistForm" style="font-size: 13px; font-weight: 700; color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; padding: 4px 10px; border-radius: 8px;">
-                        Akumulasi: Rp 0
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div id="akumulasiChecklistForm" style="font-size: 12.5px; font-weight: 700; color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; padding: 5px 10px; border-radius: 8px;">
+                        Total Tersalur: Rp 0
                     </div>
-                    <button type="button" id="btnFormCentangSemua" class="tombol tombol-garis tombol-kecil" style="min-height: 28px; padding: 2px 8px; font-size: 11.5px;">Semua</button>
+                    <button type="button" id="btnFormCentangSemua" class="tombol tombol-garis tombol-kecil" style="min-height: 28px; padding: 2px 8px; font-size: 11.5px;">Centang Semua</button>
                     <button type="button" id="btnFormKosongkan" class="tombol tombol-netral tombol-kecil" style="min-height: 28px; padding: 2px 8px; font-size: 11.5px;">Reset</button>
                 </div>
             </div>
 
             <div
                 id="gridChecklistForm"
-                style="display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 8px;"
+                style="display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px;"
             ></div>
         </div>
 
@@ -197,14 +219,21 @@ if (is_array($oldPeriodeKe)) {
             </div>
 
             <div class="form-grup">
-                <label class="form-label" for="tanggal_penetapan">Tanggal Penetapan / Salur</label>
-                <input
-                    type="date"
-                    id="tanggal_penetapan"
-                    name="tanggal_penetapan"
-                    class="form-kontrol"
-                    value="<?= esc(old('tanggal_penetapan', $penerima['tanggal_penetapan'] ?? date('Y-m-d'))) ?>"
-                >
+                <label class="form-label" for="tanggal_penetapan">Tanggal Penetapan (dd/mm/yyyy)</label>
+                <div style="display: flex; align-items: center; gap: 4px;">
+                    <input
+                        type="text"
+                        id="tanggal_penetapan"
+                        name="tanggal_penetapan"
+                        class="form-kontrol input-tgl-ddmmyyyy"
+                        data-no-format
+                        maxlength="10"
+                        placeholder="dd/mm/yyyy"
+                        value="<?= esc($tglPenetapanDisp) ?>"
+                    >
+                    <input type="date" id="pickerPenetapanHidden" style="position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;">
+                    <button type="button" id="btnPickerPenetapan" class="tombol tombol-netral tombol-kecil" title="Pilih dari Kalender" style="padding: 0 8px;">&#128197;</button>
+                </div>
             </div>
 
             <div class="form-grup">
@@ -246,8 +275,43 @@ if (is_array($oldPeriodeKe)) {
 <script>
 (function () {
     const petaKonfigProgram = <?= json_encode($petaKonfigProgram, JSON_UNESCAPED_UNICODE) ?>;
+    const petaTanggalAwal   = <?= json_encode($petaTanggalAwal, JSON_UNESCAPED_UNICODE) ?>;
     const kecualiIdEdit     = <?= $isUbah ? (int) ($penerima['id'] ?? 0) : 0 ?>;
     let terpilihAwal        = <?= json_encode($periodeTerpilihAwal) ?>;
+
+    function tanggalHariIniId() {
+        const d  = new Date();
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yy = d.getFullYear();
+        return dd + '/' + mm + '/' + yy;
+    }
+
+    function isoKeDmy(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        const p = iso.split('-');
+        return p[2] + '/' + p[1] + '/' + p[0];
+    }
+
+    function dmyKeIso(dmy) {
+        if (!dmy) return '';
+        const m = dmy.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (!m) return '';
+        return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    }
+
+    function pasangMaskTanggal(inputText) {
+        inputText.addEventListener('input', function () {
+            let v = this.value.replace(/\D/g, '').slice(0, 8);
+            if (v.length >= 5) {
+                this.value = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4);
+            } else if (v.length >= 3) {
+                this.value = v.slice(0, 2) + '/' + v.slice(2);
+            } else {
+                this.value = v;
+            }
+        });
+    }
 
     function inisialisasiFormBansos() {
         const selectProgram      = document.getElementById('id_program');
@@ -268,6 +332,28 @@ if (is_array($oldPeriodeKe)) {
         const btnCentangSemua    = document.getElementById('btnFormCentangSemua');
         const btnKosongkan       = document.getElementById('btnFormKosongkan');
 
+        const inputPenetapan     = document.getElementById('tanggal_penetapan');
+        const pickerPenetapan    = document.getElementById('pickerPenetapanHidden');
+        const btnPickerPenetapan = document.getElementById('btnPickerPenetapan');
+
+        if (inputPenetapan) {
+            pasangMaskTanggal(inputPenetapan);
+            if (btnPickerPenetapan && pickerPenetapan) {
+                btnPickerPenetapan.addEventListener('click', function () {
+                    const iso = dmyKeIso(inputPenetapan.value);
+                    if (iso) pickerPenetapan.value = iso;
+                    if (typeof pickerPenetapan.showPicker === 'function') {
+                        pickerPenetapan.showPicker();
+                    } else {
+                        pickerPenetapan.click();
+                    }
+                });
+                pickerPenetapan.addEventListener('change', function () {
+                    if (this.value) inputPenetapan.value = isoKeDmy(this.value);
+                });
+            }
+        }
+
         if (!selectProgram || !panelChecklist || !gridChecklist) return;
 
         let dataProgramAktif  = null;
@@ -285,12 +371,8 @@ if (is_array($oldPeriodeKe)) {
                         ? 'Tidak Boleh Double Penerima dalam Satu Kartu Keluarga (KK)'
                         : 'NIK Sudah Terdaftar pada Program Bansos Ini';
                 }
-                if (pesanNotifDuplikat) {
-                    pesanNotifDuplikat.textContent = pesanKonflikGanda;
-                }
-                if (boxNotifDuplikat) {
-                    boxNotifDuplikat.style.display = 'block';
-                }
+                if (pesanNotifDuplikat) pesanNotifDuplikat.textContent = pesanKonflikGanda;
+                if (boxNotifDuplikat) boxNotifDuplikat.style.display = 'block';
                 if (btnSubmit) {
                     btnSubmit.disabled = true;
                     btnSubmit.style.opacity = '0.55';
@@ -300,9 +382,7 @@ if (is_array($oldPeriodeKe)) {
                     window.tampilkanToast(pesanKonflikGanda, 'bahaya');
                 }
             } else {
-                if (boxNotifDuplikat) {
-                    boxNotifDuplikat.style.display = 'none';
-                }
+                if (boxNotifDuplikat) boxNotifDuplikat.style.display = 'none';
                 if (btnSubmit) {
                     btnSubmit.disabled = false;
                     btnSubmit.style.opacity = '';
@@ -321,9 +401,7 @@ if (is_array($oldPeriodeKe)) {
                 return;
             }
 
-            if (cekAbortCtrl) {
-                cekAbortCtrl.abort();
-            }
+            if (cekAbortCtrl) cekAbortCtrl.abort();
             cekAbortCtrl = new AbortController();
 
             const params = new URLSearchParams({
@@ -346,9 +424,7 @@ if (is_array($oldPeriodeKe)) {
                 }
             })
             .catch(function (err) {
-                if (err.name !== 'AbortError') {
-                    setStatusDuplikat(false, '', '', false);
-                }
+                if (err.name !== 'AbortError') setStatusDuplikat(false, '', '', false);
             });
         }
 
@@ -382,39 +458,60 @@ if (is_array($oldPeriodeKe)) {
         function perbaruiHitunganChecklistForm() {
             if (!dataProgramAktif || !gridChecklist) return;
 
-            const semuaBox    = gridChecklist.querySelectorAll('input[type="checkbox"]');
-            const terpilihBox = gridChecklist.querySelectorAll('input[type="checkbox"]:checked');
-            const jumlahSudah = terpilihBox.length;
-            const konfig      = dataProgramAktif.konfig;
-            const totalTarget = parseInt(konfig.total_target, 10) || semuaBox.length;
-            const sisa        = Math.max(0, totalTarget - jumlahSudah);
-            const satuan      = konfig.satuan || 'Tahap';
-            const nominalUnit = parseFloat(dataProgramAktif.nominal) || 0;
+            const semuaBox     = gridChecklist.querySelectorAll('input[type="checkbox"]');
+            const terpilihBox  = gridChecklist.querySelectorAll('input[type="checkbox"]:checked');
+            const jumlahSudah  = terpilihBox.length;
+            const konfig       = dataProgramAktif.konfig;
+            const totalTarget  = parseInt(konfig.total_target, 10) || semuaBox.length;
+            const sisa         = Math.max(0, totalTarget - jumlahSudah);
+            const satuan       = konfig.satuan || 'Tahap';
+            const nominalUnit  = parseFloat(dataProgramAktif.nominal) || 0;
+            const totalTersalur = jumlahSudah * nominalUnit;
+            const totalTargetRp = totalTarget * nominalUnit;
 
             semuaBox.forEach(function (cb) {
-                const kartu = cb.closest('label');
-                if (!kartu) return;
+                const kartu  = cb.closest('.kartu-periode-item');
+                const tglInp = kartu ? kartu.querySelector('.input-tgl-periode') : null;
+                const btnCal = kartu ? kartu.querySelector('.btn-cal-periode') : null;
+
                 if (cb.checked) {
-                    kartu.style.background = '#f0fdfa';
-                    kartu.style.borderColor = '#0f766e';
+                    if (kartu) {
+                        kartu.style.background = '#f0fdfa';
+                        kartu.style.borderColor = '#0f766e';
+                    }
+                    if (tglInp) {
+                        tglInp.disabled = false;
+                        tglInp.style.background = '#ffffff';
+                        if (!tglInp.value.trim()) {
+                            tglInp.value = tanggalHariIniId();
+                        }
+                    }
+                    if (btnCal) btnCal.disabled = false;
                 } else {
-                    kartu.style.background = '#ffffff';
-                    kartu.style.borderColor = '#cbd5e1';
+                    if (kartu) {
+                        kartu.style.background = '#ffffff';
+                        kartu.style.borderColor = '#cbd5e1';
+                    }
+                    if (tglInp) {
+                        tglInp.disabled = true;
+                        tglInp.style.background = '#f1f5f9';
+                    }
+                    if (btnCal) btnCal.disabled = true;
                 }
             });
 
             if (jumlahSudah === 0) {
-                infoSisaChecklist.textContent = 'Belum Salur (0/' + totalTarget + ' ' + satuan + ' · Sisa ' + totalTarget + ' ' + satuan + ' lagi)';
+                infoSisaChecklist.textContent = 'Belum Salur (0/' + totalTarget + ' ' + satuan + ' · Target Setahun: ' + formatRupiah(totalTargetRp) + ')';
                 infoSisaChecklist.style.color = '#d97706';
             } else if (jumlahSudah >= totalTarget) {
                 infoSisaChecklist.textContent = 'Tersalur Semua (' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' · Lunas 100%)';
                 infoSisaChecklist.style.color = '#0f766e';
             } else {
-                infoSisaChecklist.textContent = 'Sudah Salur ' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' (Sisa ' + sisa + ' ' + satuan + ' lagi)';
+                infoSisaChecklist.textContent = 'Sudah Salur ' + jumlahSudah + '/' + totalTarget + ' ' + satuan + ' (Sisa ' + sisa + ' ' + satuan + ' · ' + formatRupiah(sisa * nominalUnit) + ')';
                 infoSisaChecklist.style.color = '#0369a1';
             }
 
-            akumulasiChecklist.textContent = 'Akumulasi: ' + formatRupiah(jumlahSudah * nominalUnit);
+            akumulasiChecklist.textContent = jumlahSudah + ' × ' + formatRupiah(nominalUnit) + ' = ' + formatRupiah(totalTersalur);
         }
 
         function renderChecklistProgram(daftarTerpilih) {
@@ -431,29 +528,38 @@ if (is_array($oldPeriodeKe)) {
             }
 
             dataProgramAktif = infoProg;
-            const konfig     = infoProg.konfig;
+            const konfig      = infoProg.konfig;
+            const totalTarget = parseInt(konfig.total_target, 10) || 1;
+            const totalSetahun = totalTarget * (parseFloat(infoProg.nominal) || 0);
             const teksSasaran = infoProg.sasaran_target === 'KK'
                 ? 'Sasaran: Per Keluarga (1 KK Maks. 1 Penerima)'
                 : 'Sasaran: Per Individu / Jiwa';
 
             if (infoKonfigSub) {
                 infoKonfigSub.style.display = 'block';
-                infoKonfigSub.textContent = 'Jadwal: ' + konfig.nama_jenis + ' (' + konfig.total_target + ' ' + konfig.satuan + ') · ' + teksSasaran;
+                infoKonfigSub.textContent = 'Jadwal: ' + konfig.nama_jenis + ' (' + totalTarget + ' ' + konfig.satuan + ' = ' + formatRupiah(totalSetahun) + '/tahun) · ' + teksSasaran;
             }
 
             judulChecklist.textContent = 'Checklist Penyaluran ' + konfig.nama_jenis + ' (' + formatRupiah(infoProg.nominal) + ' / ' + konfig.satuan + ')';
             gridChecklist.innerHTML = '';
 
             (konfig.items || []).forEach(function (item) {
-                const ke         = parseInt(item.ke, 10);
-                const labelKartu = document.createElement('label');
-                labelKartu.style.cssText = 'display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; user-select: none; background: #ffffff; transition: all 0.15s ease;';
+                const ke        = parseInt(item.ke, 10);
+                const isChecked = daftarTerpilih.includes(ke);
+                const tglAwal   = petaTanggalAwal[ke] || (isChecked ? tanggalHariIniId() : '');
+
+                const kartu = document.createElement('div');
+                kartu.className = 'kartu-periode-item';
+                kartu.style.cssText = 'padding: 9px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; background: #ffffff; transition: all 0.15s ease;';
+
+                const labelBaris = document.createElement('label');
+                labelBaris.style.cssText = 'display: flex; align-items: flex-start; gap: 8px; cursor: pointer; user-select: none;';
 
                 const cb = document.createElement('input');
                 cb.type    = 'checkbox';
                 cb.name    = 'periode_ke[]';
                 cb.value   = String(ke);
-                cb.checked = daftarTerpilih.includes(ke);
+                cb.checked = isChecked;
                 cb.style.marginTop = '3px';
                 cb.addEventListener('change', perbaruiHitunganChecklistForm);
 
@@ -464,13 +570,60 @@ if (is_array($oldPeriodeKe)) {
 
                 const ket = document.createElement('div');
                 ket.style.cssText = 'font-size: 11px; color: #64748b; margin-top: 1px;';
-                ket.textContent = item.keterangan || '';
+                ket.textContent = (item.keterangan || '') + ' · ' + formatRupiah(infoProg.nominal);
 
                 wrap.appendChild(jdl);
                 wrap.appendChild(ket);
-                labelKartu.appendChild(cb);
-                labelKartu.appendChild(wrap);
-                gridChecklist.appendChild(labelKartu);
+                labelBaris.appendChild(cb);
+                labelBaris.appendChild(wrap);
+
+                // Baris Input Tanggal Penyaluran Individual per Periode (dd/mm/yyyy)
+                const boxTgl = document.createElement('div');
+                boxTgl.style.cssText = 'margin-top: 7px; padding-top: 6px; border-top: 1px dashed #cbd5e1; display: flex; align-items: center; gap: 4px;';
+
+                const inpTgl = document.createElement('input');
+                inpTgl.type        = 'text';
+                inpTgl.name        = 'tanggal_salur[' + ke + ']';
+                inpTgl.className   = 'form-kontrol input-tgl-periode';
+                inpTgl.setAttribute('data-no-format', '');
+                inpTgl.maxLength   = 10;
+                inpTgl.placeholder = 'dd/mm/yyyy';
+                inpTgl.value       = tglAwal;
+                inpTgl.disabled    = !isChecked;
+                inpTgl.style.cssText = 'height: 28px; min-height: 28px; font-size: 11.5px; padding: 2px 7px; background: ' + (isChecked ? '#ffffff' : '#f1f5f9') + ';';
+                pasangMaskTanggal(inpTgl);
+
+                const pickerHidden = document.createElement('input');
+                pickerHidden.type  = 'date';
+                pickerHidden.style.cssText = 'position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;';
+                pickerHidden.addEventListener('change', function () {
+                    if (this.value) inpTgl.value = isoKeDmy(this.value);
+                });
+
+                const btnCal = document.createElement('button');
+                btnCal.type      = 'button';
+                btnCal.className = 'tombol tombol-netral btn-cal-periode';
+                btnCal.title     = 'Pilih Tanggal (dd/mm/yyyy)';
+                btnCal.innerHTML = '&#128197;';
+                btnCal.disabled  = !isChecked;
+                btnCal.style.cssText = 'height: 28px; min-height: 28px; padding: 0 6px; font-size: 11px;';
+                btnCal.addEventListener('click', function () {
+                    const iso = dmyKeIso(inpTgl.value);
+                    if (iso) pickerHidden.value = iso;
+                    if (typeof pickerHidden.showPicker === 'function') {
+                        pickerHidden.showPicker();
+                    } else {
+                        pickerHidden.click();
+                    }
+                });
+
+                boxTgl.appendChild(inpTgl);
+                boxTgl.appendChild(pickerHidden);
+                boxTgl.appendChild(btnCal);
+
+                kartu.appendChild(labelBaris);
+                kartu.appendChild(boxTgl);
+                gridChecklist.appendChild(kartu);
             });
 
             panelChecklist.style.display = 'block';

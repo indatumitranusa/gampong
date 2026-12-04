@@ -104,6 +104,44 @@ class BansosController extends BaseController
         }
     }
 
+    private function parseNominal($raw): float
+    {
+        $str = trim((string) $raw);
+        if ($str === '') {
+            return 0.0;
+        }
+        $str = preg_replace('/[^0-9.,]/', '', $str);
+        if (preg_match('/^\d+\.\d{1,2}$/', $str)) {
+            return (float) $str;
+        }
+        $str   = preg_replace('/,\d{1,2}$/', '', $str);
+        $angka = preg_replace('/[^0-9]/', '', $str);
+
+        return $angka !== '' ? (float) $angka : 0.0;
+    }
+
+    private function parseTanggalId(?string $input, ?string $fallback = null): string
+    {
+        $val = trim((string) $input);
+        if ($val !== '') {
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $val, $m)) {
+                $hari  = (int) $m[1];
+                $bulan = (int) $m[2];
+                $tahun = (int) $m[3];
+                if (checkdate($bulan, $hari, $tahun)) {
+                    return sprintf('%04d-%02d-%02d', $tahun, $bulan, $hari);
+                }
+            }
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $val, $m)) {
+                if (checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                    return $val;
+                }
+            }
+        }
+
+        return ($fallback !== null && $fallback !== '') ? $fallback : date('Y-m-d');
+    }
+
     public function index()
     {
         if (punya_akses('bansos', 'warga') || punya_akses('bansos', 'lihat')) {
@@ -180,7 +218,7 @@ class BansosController extends BaseController
             return redirect()->back()->withInput()->with('error', implode(' ', $this->validator->getErrors()));
         }
 
-        $nominal = preg_replace('/[^0-9]/', '', (string) $this->request->getPost('nominal_bantuan'));
+        $nominal = $this->parseNominal($this->request->getPost('nominal_bantuan'));
 
         $this->programModel->insert([
             'kode_program'    => strtoupper(trim((string) $this->request->getPost('kode_program'))) ?: null,
@@ -188,7 +226,7 @@ class BansosController extends BaseController
             'sumber_dana'     => trim((string) $this->request->getPost('sumber_dana')),
             'jenis_bantuan'   => trim((string) $this->request->getPost('jenis_bantuan')),
             'sasaran_target'  => trim((string) $this->request->getPost('sasaran_target')),
-            'nominal_bantuan' => $nominal !== '' ? (float) $nominal : 0,
+            'nominal_bantuan' => $nominal,
             'periode_salur'   => trim((string) $this->request->getPost('periode_salur')) ?: 'Triwulan (3 Bulan)',
             'tahun_anggaran'  => (int) $this->request->getPost('tahun_anggaran'),
             'kuota'           => max(0, (int) $this->request->getPost('kuota')),
@@ -228,7 +266,7 @@ class BansosController extends BaseController
             return redirect()->to(site_url('admin/bansos/program'))->with('error', 'Data program bansos tidak ditemukan.');
         }
 
-        $nominal = preg_replace('/[^0-9]/', '', (string) $this->request->getPost('nominal_bantuan'));
+        $nominal = $this->parseNominal($this->request->getPost('nominal_bantuan'));
 
         $this->programModel->update($id, [
             'kode_program'    => strtoupper(trim((string) $this->request->getPost('kode_program'))) ?: null,
@@ -236,13 +274,19 @@ class BansosController extends BaseController
             'sumber_dana'     => trim((string) $this->request->getPost('sumber_dana')),
             'jenis_bantuan'   => trim((string) $this->request->getPost('jenis_bantuan')),
             'sasaran_target'  => trim((string) $this->request->getPost('sasaran_target')),
-            'nominal_bantuan' => $nominal !== '' ? (float) $nominal : 0,
+            'nominal_bantuan' => $nominal,
             'periode_salur'   => trim((string) $this->request->getPost('periode_salur')) ?: 'Triwulan (3 Bulan)',
             'tahun_anggaran'  => (int) $this->request->getPost('tahun_anggaran'),
             'kuota'           => max(0, (int) $this->request->getPost('kuota')),
             'kriteria'        => trim((string) $this->request->getPost('kriteria')) ?: null,
             'status'          => trim((string) $this->request->getPost('status')),
         ]);
+
+        if ($nominal > 0) {
+            $this->db->table('bansos_penyaluran')
+                ->where('id_program', $id)
+                ->update(['nominal_salur' => $nominal]);
+        }
 
         $semuaPenerimaProg = $this->penerimaModel->where('id_program', $id)->findAll();
         foreach ($semuaPenerimaProg as $pn) {
@@ -397,20 +441,21 @@ class BansosController extends BaseController
         $redirectQuery = ltrim(trim((string) $this->request->getPost('redirect_query')), '?');
         $urlKembali    = site_url('admin/bansos/warga') . ($redirectQuery !== '' ? '?' . $redirectQuery : '');
 
-        $idPenerima   = (int) $this->request->getPost('id_penerima');
-        $tanggalSalur = trim((string) $this->request->getPost('tanggal_salur')) ?: date('Y-m-d');
-        $metodeSalur  = trim((string) $this->request->getPost('metode_salur')) ?: 'Tunai Langsung';
-        $catatan      = trim((string) $this->request->getPost('catatan')) ?: null;
-        $nominalRaw   = preg_replace('/[^0-9]/', '', (string) $this->request->getPost('nominal_salur'));
-        $nominalSalur = $nominalRaw !== '' ? (float) $nominalRaw : 0.0;
-
-        $penerima = $this->penerimaModel->find($idPenerima);
+        $idPenerima = (int) $this->request->getPost('id_penerima');
+        $penerima   = $this->penerimaModel->find($idPenerima);
         if (! $penerima) {
             return redirect()->to($urlKembali)->with('error', 'Data penerima manfaat tidak ditemukan.');
         }
 
-        $program = $this->programModel->find((int) $penerima['id_program']);
-        $konfig  = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan');
+        $program      = $this->programModel->find((int) $penerima['id_program']);
+        $konfig       = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan (3 Bulan)');
+        $nominalInput = $this->parseNominal($this->request->getPost('nominal_salur'));
+        $nominalUnit  = $nominalInput > 0 ? $nominalInput : (float) ($program['nominal_bantuan'] ?? 0);
+
+        $tanggalDefault = $this->parseTanggalId((string) $this->request->getPost('tanggal_salur_default'), date('Y-m-d'));
+        $tanggalPerItem = (array) $this->request->getPost('tanggal_salur');
+        $metodeSalur    = trim((string) $this->request->getPost('metode_salur')) ?: 'Tunai Langsung';
+        $catatan        = trim((string) $this->request->getPost('catatan')) ?: null;
 
         $daftarTerpilihRaw = $this->request->getPost('periode_ke');
         $daftarTerpilih    = is_array($daftarTerpilihRaw)
@@ -423,8 +468,9 @@ class BansosController extends BaseController
             (int) ($penerima['tahun_penerima'] ?? date('Y')),
             $konfig,
             $daftarTerpilih,
-            $tanggalSalur,
-            $nominalSalur,
+            $tanggalPerItem,
+            $tanggalDefault,
+            $nominalUnit,
             $metodeSalur,
             $catatan
         );
@@ -457,7 +503,8 @@ class BansosController extends BaseController
         int $tahunSalur,
         array $konfig,
         array $periodeKeTerpilih,
-        string $tanggalSalur,
+        array $tanggalPerPeriode,
+        string $tanggalFallback,
         float $nominalPerPeriode,
         string $metodeSalur,
         ?string $catatan
@@ -492,8 +539,27 @@ class BansosController extends BaseController
         }
 
         foreach ($periodeValid as $keBaru) {
-            if (! isset($petaEksisting[$keBaru])) {
-                $itemInfo = $petaItem[$keBaru];
+            $itemInfo    = $petaItem[$keBaru];
+            $rawTglKe    = $tanggalPerPeriode[$keBaru] ?? ($tanggalPerPeriode[(string) $keBaru] ?? '');
+            $tglLama     = $petaEksisting[$keBaru]['tanggal_salur'] ?? $tanggalFallback;
+            $tanggalItem = $this->parseTanggalId((string) $rawTglKe, $tglLama);
+
+            if (isset($petaEksisting[$keBaru])) {
+                $dataUpdate = [
+                    'label_periode' => $itemInfo['label'],
+                    'tanggal_salur' => $tanggalItem,
+                    'nominal_salur' => $nominalPerPeriode,
+                ];
+                if ($metodeSalur !== '') {
+                    $dataUpdate['metode_salur'] = $metodeSalur;
+                }
+                if ($catatan !== null && $catatan !== '') {
+                    $dataUpdate['catatan'] = $catatan;
+                }
+                $this->db->table('bansos_penyaluran')
+                    ->where('id', (int) $petaEksisting[$keBaru]['id'])
+                    ->update($dataUpdate);
+            } else {
                 $this->db->table('bansos_penyaluran')->insert([
                     'id_penerima'   => $idPenerima,
                     'id_program'    => $idProgram,
@@ -501,9 +567,9 @@ class BansosController extends BaseController
                     'jenis_periode' => $jenisPeriode,
                     'periode_ke'    => $keBaru,
                     'label_periode' => $itemInfo['label'],
-                    'tanggal_salur' => $tanggalSalur,
+                    'tanggal_salur' => $tanggalItem,
                     'nominal_salur' => $nominalPerPeriode,
-                    'metode_salur'  => $metodeSalur,
+                    'metode_salur'  => $metodeSalur !== '' ? $metodeSalur : 'Tunai Langsung',
                     'catatan'       => $catatan,
                     'dibuat_oleh'   => (int) ($admin['id'] ?? 0) ?: null,
                     'created_at'    => date('Y-m-d H:i:s'),
@@ -600,7 +666,7 @@ class BansosController extends BaseController
             ? (int) $cek['id_keluarga']
             : (int) ($penduduk['id_keluarga'] ?? $penduduk['keluarga_id'] ?? $penduduk['id_kk'] ?? $penduduk['kk_id'] ?? 0);
 
-        $tanggalPenetapan = trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d');
+        $tanggalPenetapan = $this->parseTanggalId((string) $this->request->getPost('tanggal_penetapan'), date('Y-m-d'));
 
         $idPenerimaBaru = (int) $this->penerimaModel->insert([
             'id_program'         => $idProgram,
@@ -618,6 +684,7 @@ class BansosController extends BaseController
         $konfig            = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan (3 Bulan)');
         $periodeKeRaw      = $this->request->getPost('periode_ke');
         $periodeKeTerpilih = is_array($periodeKeRaw) ? array_map('intval', $periodeKeRaw) : [];
+        $tanggalPerItem    = (array) $this->request->getPost('tanggal_salur');
 
         $this->sinkronkanChecklistPenyaluran(
             $idPenerimaBaru,
@@ -625,6 +692,7 @@ class BansosController extends BaseController
             $tahun,
             $konfig,
             $periodeKeTerpilih,
+            $tanggalPerItem,
             $tanggalPenetapan,
             (float) ($program['nominal_bantuan'] ?? 0),
             'Tunai Langsung',
@@ -690,7 +758,7 @@ class BansosController extends BaseController
             return redirect()->back()->withInput()->with('error', $cek['pesan']);
         }
 
-        $tanggalPenetapan = trim((string) $this->request->getPost('tanggal_penetapan')) ?: date('Y-m-d');
+        $tanggalPenetapan = $this->parseTanggalId((string) $this->request->getPost('tanggal_penetapan'), date('Y-m-d'));
 
         $this->penerimaModel->update($id, [
             'id_program'         => $idProgram,
@@ -704,6 +772,7 @@ class BansosController extends BaseController
         $konfig            = BansosPenerimaModel::getKonfigurasiPeriodeProgram($program['periode_salur'] ?? 'Triwulan (3 Bulan)');
         $periodeKeRaw      = $this->request->getPost('periode_ke');
         $periodeKeTerpilih = is_array($periodeKeRaw) ? array_map('intval', $periodeKeRaw) : [];
+        $tanggalPerItem    = (array) $this->request->getPost('tanggal_salur');
 
         $this->sinkronkanChecklistPenyaluran(
             $id,
@@ -711,6 +780,7 @@ class BansosController extends BaseController
             $tahun,
             $konfig,
             $periodeKeTerpilih,
+            $tanggalPerItem,
             $tanggalPenetapan,
             (float) ($program['nominal_bantuan'] ?? 0),
             'Tunai Langsung',

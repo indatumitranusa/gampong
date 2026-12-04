@@ -723,396 +723,261 @@ $daftarOpsiPeriode = [
     </div>
 </div>
 
-<!-- Modal Checklist Penyaluran Sinkron Program -->
-<div id="modalCatatSalur" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="judulModalSalur">
-    <div class="modal-box" style="max-width: 580px;">
-        <div style="padding: 16px 20px; border-bottom: 1px solid var(--warna-batas); display: flex; justify-content: space-between; align-items: center;">
+<!-- Modal Checklist Penyaluran Bansos (Tanggal Berbeda Per Periode & Format dd/mm/yyyy) -->
+<div id="modalSalurBansos" style="display: none; position: fixed; inset: 0; z-index: 999; background: rgba(15, 23, 42, 0.55); align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: #ffffff; border-radius: 14px; width: 100%; max-width: 680px; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.28);">
+        <div style="padding: 16px 20px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
             <div>
-                <h3 id="judulModalSalur" style="margin: 0; font-size: 1rem; font-weight: 700;">Checklist Penyaluran Bantuan</h3>
-                <div id="subModalSalur" style="font-size: 12px; color: var(--warna-redup); margin-top: 2px;">-</div>
+                <div style="font-weight: 700; font-size: 16px; color: #0f172a;">Catat &amp; Checklist Penyaluran Bansos</div>
+                <div id="subJudulModalSalur" style="font-size: 12.5px; color: #475569; margin-top: 2px;">-</div>
             </div>
-            <button type="button" id="btnTutupModalSalur" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: #64748b;">&times;</button>
+            <button type="button" id="btnTutupModalSalur" style="background: none; border: none; font-size: 22px; line-height: 1; cursor: pointer; color: #64748b;">&times;</button>
         </div>
 
         <form method="post" action="<?= site_url('admin/bansos/warga/salurkan') ?>" style="padding: 18px 20px;">
             <?= csrf_field() ?>
             <input type="hidden" name="id_penerima" id="salurIdPenerima" value="">
-            <input type="hidden" name="redirect_query" id="salurRedirectQuery" value="<?= esc($_SERVER['QUERY_STRING'] ?? '') ?>">
+            <input type="hidden" name="redirect_query" value="<?= esc($_SERVER['QUERY_STRING'] ?? '') ?>">
 
-            <div style="background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin-bottom: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
                     <div>
-                        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #0f766e;" id="salurBadgeJadwal">
-                            Jadwal Program: Triwulan (4 Tahap)
-                        </div>
-                        <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;" id="salurRingkasanProgress">
-                            0 dari 4 Triwulan Terpilih (Sisa 4 Triwulan lagi)
-                        </div>
+                        <div id="judulChecklistModal" style="font-weight: 700; font-size: 13px; color: #0f172a;">Pilih Periode Penyaluran</div>
+                        <div id="infoSisaChecklistModal" style="font-size: 12px; font-weight: 600; color: #0f766e; margin-top: 2px;">-</div>
                     </div>
-                    <div style="text-align: right;">
-                        <div style="font-size: 11px; color: #475569;">Total Akumulasi Dana</div>
-                        <div style="font-size: 15px; font-weight: 700; color: #0f766e;" id="salurTotalAkumulasi">Rp 0</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="form-grup" style="margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <label class="form-label" style="margin: 0;">Centang Periode yang Sudah Disalurkan:</label>
-                    <div style="display: flex; gap: 6px;">
-                        <button type="button" id="btnCentangSemuaSalur" class="tombol tombol-garis tombol-kecil" style="min-height: 26px; padding: 2px 8px; font-size: 11.5px;">Centang Semua</button>
-                        <button type="button" id="btnKosongkanSalur" class="tombol tombol-netral tombol-kecil" style="min-height: 26px; padding: 2px 8px; font-size: 11.5px;">Kosongkan</button>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <div id="totalAkumulasiModal" style="font-size: 12.5px; font-weight: 700; color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; padding: 4px 10px; border-radius: 8px;">
+                            Total: Rp 0
+                        </div>
+                        <button type="button" id="btnModalCentangSemua" class="tombol tombol-garis tombol-kecil" style="min-height: 26px; padding: 2px 8px; font-size: 11px;">Semua</button>
+                        <button type="button" id="btnModalReset" class="tombol tombol-netral tombol-kecil" style="min-height: 26px; padding: 2px 8px; font-size: 11px;">Reset</button>
                     </div>
                 </div>
 
-                <div
-                    id="gridChecklistSalur"
-                    style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;"
-                ></div>
+                <div id="gridChecklistModal" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px;"></div>
             </div>
 
             <div class="grid-2" style="margin-bottom: 12px;">
                 <div class="form-grup">
-                    <label class="form-label" for="salurNominal">Nominal per Periode (Rp) *</label>
-                    <input type="number" id="salurNominal" name="nominal_salur" class="form-kontrol" min="0" step="1000" required value="0">
+                    <label class="form-label" for="salurNominalUnit">Nominal Bantuan per Periode (Rp) *</label>
+                    <input type="number" id="salurNominalUnit" name="nominal_salur" class="form-kontrol" min="0" step="1000" required value="0">
                 </div>
 
                 <div class="form-grup">
-                    <label class="form-label" for="salurTanggal">Tanggal Penyaluran *</label>
-                    <input type="date" id="salurTanggal" name="tanggal_salur" class="form-kontrol" required value="<?= date('Y-m-d') ?>">
-                </div>
-            </div>
-
-            <div class="grid-2" style="margin-bottom: 16px;">
-                <div class="form-grup">
-                    <label class="form-label" for="salurMetode">Metode Penyaluran</label>
+                    <label class="form-label" for="salurMetode">Metode Penyaluran *</label>
                     <select id="salurMetode" name="metode_salur" class="form-kontrol">
-                        <option value="Tunai Langsung">Tunai Langsung (Kantor Gampong / Pos)</option>
-                        <option value="Transfer Rekening / KKS">Transfer Rekening / Kartu KKS</option>
-                        <option value="Barang / Sembako">Barang / Paket Sembako</option>
+                        <option value="Tunai Langsung">Tunai Langsung</option>
+                        <option value="Transfer Bank / KKS">Transfer Bank / KKS</option>
+                        <option value="Kantor Pos">Kantor Pos</option>
+                        <option value="Penyerahan Barang / Sembako">Penyerahan Barang / Sembako</option>
                     </select>
                 </div>
-
-                <div class="form-grup">
-                    <label class="form-label" for="salurCatatan">Catatan (Opsional)</label>
-                    <input type="text" id="salurCatatan" name="catatan" class="form-kontrol" placeholder="Keterangan tambahan">
-                </div>
             </div>
 
-            <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--warna-batas);">
+            <div class="form-grup" style="margin-bottom: 16px;">
+                <label class="form-label" for="salurCatatan">Catatan Penyaluran (Opsional)</label>
+                <input type="text" id="salurCatatan" name="catatan" class="form-kontrol" placeholder="Contoh: Disalurkan di Kantor Keuchik">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
                 <button type="button" id="btnBatalModalSalur" class="tombol tombol-netral tombol-kecil">Batal</button>
-                <button type="submit" class="tombol tombol-utama tombol-kecil">
-                    <span data-ikon="centang" class="ikon-kecil"></span>
-                    <span>Simpan Checklist Penyaluran</span>
-                </button>
+                <button type="submit" class="tombol tombol-utama tombol-kecil">Simpan Penyaluran</button>
             </div>
         </form>
     </div>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const headerFilter          = document.getElementById('headerToggleFilterBansos');
-    const panelFilter           = document.getElementById('isiPanelFilterBansos');
-    const labelToggle           = document.getElementById('labelToggleFilterBansos');
-    const ikonToggle            = document.getElementById('ikonToggleFilterBansos');
-    const inputCariLive         = document.getElementById('inputCariLiveBansos');
-    const statusCariLive        = document.getElementById('statusCariLiveBansos');
-    const selectTahunAtas       = document.getElementById('selectTahunBansos');
-    const inputTahunPanel       = document.getElementById('inputTahunPanelBansos');
-    const inputTahunRekapPanel  = document.getElementById('inputTahunRekapPanel');
-    const selectProgramPanel    = document.getElementById('selectProgramPanel');
-    const selectPeriodeCepat    = document.getElementById('selectPeriodeCepat');
-    const selectPeriodePanel    = document.getElementById('selectPeriodePanel');
+(function () {
+    const modal         = document.getElementById('modalSalurBansos');
+    const subJudul      = document.getElementById('subJudulModalSalur');
+    const idPenerimaInp = document.getElementById('salurIdPenerima');
+    const gridModal     = document.getElementById('gridChecklistModal');
+    const judulModal    = document.getElementById('judulChecklistModal');
+    const infoSisaModal = document.getElementById('infoSisaChecklistModal');
+    const totalAkumModal = document.getElementById('totalAkumulasiModal');
+    const nominalUnitInp = document.getElementById('salurNominalUnit');
 
-    // Delegasi tombol Sembunyikan/Tampilkan pada kotak Rekap Akumulasi
-    document.addEventListener('click', function (e) {
-        const btnRekap = e.target.closest('#btnToggleRekapSalur');
-        if (!btnRekap) return;
-        const isiRekap = document.getElementById('isiRekapAkumulasi');
-        if (!isiRekap) return;
-        const tertutup = isiRekap.style.display === 'none';
-        isiRekap.style.display = tertutup ? 'block' : 'none';
-        btnRekap.textContent = tertutup ? 'Sembunyikan' : 'Tampilkan';
-    });
+    if (!modal || !gridModal) return;
 
-    // Delegasi pilihan Tahun khusus di dalam kotak Rekap Akumulasi
-    document.addEventListener('change', function (e) {
-        if (e.target && e.target.id === 'selectTahunRekap') {
-            if (inputTahunRekapPanel) {
-                inputTahunRekapPanel.value = e.target.value;
-            }
-            jalankanFilterLangsung();
-        }
-    });
+    let konfigAktif = null;
 
-    // Delegasi klik Tab Program Bansos
-    document.addEventListener('click', function (e) {
-        const tabBtn = e.target.closest('.tab-program-bansos');
-        if (!tabBtn || !selectProgramPanel) return;
-        e.preventDefault();
-        selectProgramPanel.value = tabBtn.getAttribute('data-program-id') || '';
-        jalankanFilterLangsung();
-    });
-
-    if (headerFilter && panelFilter) {
-        headerFilter.addEventListener('click', function () {
-            const akanBuka = panelFilter.style.display === 'none';
-            panelFilter.style.display = akanBuka ? 'block' : 'none';
-            headerFilter.setAttribute('aria-expanded', akanBuka ? 'true' : 'false');
-            if (labelToggle) labelToggle.textContent = akanBuka ? 'Tutup Filter' : 'Buka Filter';
-            if (ikonToggle) ikonToggle.style.transform = akanBuka ? 'rotate(180deg)' : 'rotate(0deg)';
-        });
+    function tglHariIniDmy() {
+        const d = new Date();
+        return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
     }
 
-    let timerCari       = null;
-    let pengontrolFetch = null;
-
-    function jalankanFilterLangsung() {
-        if (!panelFilter) return;
-        if (pengontrolFetch) pengontrolFetch.abort();
-        pengontrolFetch = new AbortController();
-
-        const formData = new FormData(panelFilter);
-        const params   = new URLSearchParams();
-        formData.forEach(function (val, key) {
-            const nilai = String(val).trim();
-            if (nilai !== '') params.set(key, nilai);
-        });
-
-        const urlTujuan = panelFilter.getAttribute('action') + (params.toString() !== '' ? '?' + params.toString() : '');
-        if (statusCariLive) statusCariLive.textContent = 'Memuat...';
-
-        fetch(urlTujuan, {
-            signal: pengontrolFetch.signal,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        })
-        .then(function (res) { return res.text(); })
-        .then(function (html) {
-            const doc = new DOMParser().parseFromString(html, 'text/html');
-
-            [
-                'statNilaiAktif', 'statLabelAktif',
-                'statNilaiSudah', 'statLabelSudah',
-                'statNilaiBelum', 'statLabelBelum',
-                'statNilaiDana', 'statLabelDana'
-            ].forEach(function (idStat) {
-                const asal   = doc.getElementById(idStat);
-                const target = document.getElementById(idStat);
-                if (asal && target) target.textContent = asal.textContent;
-            });
-
-            [
-                'blokRekapAkumulasi',
-                'wadahTabProgramBansos',
-                'tbodyBansos',
-                'infoJumlahBansos',
-                'kontrolLimitBansos',
-                'paginasiBansos'
-            ].forEach(function (idEl) {
-                const asal   = doc.getElementById(idEl);
-                const target = document.getElementById(idEl);
-                if (asal && target) target.innerHTML = asal.innerHTML;
-            });
-
-            ['btnExportExcelBansos', 'btnCetakBansos', 'btnTambahPenerimaBansos'].forEach(function (idBtn) {
-                const baru = doc.getElementById(idBtn);
-                const lama = document.getElementById(idBtn);
-                if (baru && lama) lama.setAttribute('href', baru.getAttribute('href'));
-            });
-
-            const badgeBaru = doc.getElementById('badgeFilterAktifBansos');
-            const badgeLama = document.getElementById('badgeFilterAktifBansos');
-            if (badgeBaru && badgeLama) {
-                badgeLama.style.display = badgeBaru.style.display;
-                badgeLama.textContent   = badgeBaru.textContent;
-            }
-
-            window.history.replaceState(null, '', urlTujuan);
-            if (statusCariLive) statusCariLive.textContent = '';
-        })
-        .catch(function (err) {
-            if (err.name !== 'AbortError' && statusCariLive) statusCariLive.textContent = '';
-        });
+    function isoKeDmy(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        const p = iso.split('-');
+        return p[2] + '/' + p[1] + '/' + p[0];
     }
 
-    if (selectTahunAtas && inputTahunPanel) {
-        selectTahunAtas.addEventListener('change', function () {
-            inputTahunPanel.value = this.value;
-            if (inputTahunRekapPanel && this.value !== 'semua') {
-                inputTahunRekapPanel.value = this.value;
-            }
-            jalankanFilterLangsung();
-        });
+    function dmyKeIso(dmy) {
+        if (!dmy) return '';
+        const m = dmy.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        return m ? (m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0')) : '';
     }
 
-    if (selectPeriodeCepat && selectPeriodePanel) {
-        selectPeriodeCepat.addEventListener('change', function () {
-            selectPeriodePanel.value = this.value;
-            jalankanFilterLangsung();
-        });
+    function formatRp(n) {
+        return 'Rp ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
-    if (inputCariLive) {
-        inputCariLive.addEventListener('input', function () {
-            clearTimeout(timerCari);
-            timerCari = setTimeout(jalankanFilterLangsung, 250);
-        });
-    }
+    function hitungTotalModal() {
+        if (!konfigAktif) return;
+        const boxes      = gridModal.querySelectorAll('input[type="checkbox"]');
+        const checked    = gridModal.querySelectorAll('input[type="checkbox"]:checked');
+        const jmlSudah   = checked.length;
+        const totalTgt   = parseInt(konfigAktif.total_target, 10) || boxes.length;
+        const sisa       = Math.max(0, totalTgt - jmlSudah);
+        const satuan     = konfigAktif.satuan || 'Tahap';
+        const nomUnit    = parseFloat(nominalUnitInp.value || '0') || 0;
 
-    // Logika Modal Checklist Penyaluran
-    const modalSalur      = document.getElementById('modalCatatSalur');
-    const subModal        = document.getElementById('subModalSalur');
-    const inputIdSalur    = document.getElementById('salurIdPenerima');
-    const inputRedirect   = document.getElementById('salurRedirectQuery');
-    const badgeJadwal     = document.getElementById('salurBadgeJadwal');
-    const ringkasanProg   = document.getElementById('salurRingkasanProgress');
-    const totalAkumulasi  = document.getElementById('salurTotalAkumulasi');
-    const gridChecklist   = document.getElementById('gridChecklistSalur');
-    const inputNominal    = document.getElementById('salurNominal');
-    const btnCentangSemua = document.getElementById('btnCentangSemuaSalur');
-    const btnKosongkan    = document.getElementById('btnKosongkanSalur');
-    const btnTutup        = document.getElementById('btnTutupModalSalur');
-    const btnBatal        = document.getElementById('btnBatalModalSalur');
-
-    let konfigAktifModal = null;
-
-    function formatRupiah(angka) {
-        return 'Rp ' + Math.round(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    }
-
-    function perbaruiRingkasanModal() {
-        if (!konfigAktifModal || !gridChecklist) return;
-
-        const semuaBox     = gridChecklist.querySelectorAll('input[type="checkbox"]');
-        const terpilihBox  = gridChecklist.querySelectorAll('input[type="checkbox"]:checked');
-        const jumlahSudah  = terpilihBox.length;
-        const totalTarget  = parseInt(konfigAktifModal.total_target, 10) || semuaBox.length;
-        const sisa         = Math.max(0, totalTarget - jumlahSudah);
-        const satuan       = konfigAktifModal.satuan || 'Tahap';
-        const nominalUnit  = parseFloat(inputNominal.value) || 0;
-
-        semuaBox.forEach(function (cb) {
-            const kartu = cb.closest('label');
-            if (!kartu) return;
+        boxes.forEach(function (cb) {
+            const card   = cb.closest('.item-modal-periode');
+            const tglInp = card ? card.querySelector('.tgl-modal-item') : null;
+            const btnCal = card ? card.querySelector('.btn-cal-modal') : null;
             if (cb.checked) {
-                kartu.style.background = '#f0fdfa';
-                kartu.style.borderColor = '#0f766e';
-                kartu.style.color = '#0f172a';
+                if (card) { card.style.background = '#f0fdfa'; card.style.borderColor = '#0f766e'; }
+                if (tglInp) {
+                    tglInp.disabled = false;
+                    tglInp.style.background = '#ffffff';
+                    if (!tglInp.value.trim()) tglInp.value = tglHariIniDmy();
+                }
+                if (btnCal) btnCal.disabled = false;
             } else {
-                kartu.style.background = '#ffffff';
-                kartu.style.borderColor = '#cbd5e1';
-                kartu.style.color = '#475569';
+                if (card) { card.style.background = '#ffffff'; card.style.borderColor = '#cbd5e1'; }
+                if (tglInp) { tglInp.disabled = true; tglInp.style.background = '#f1f5f9'; }
+                if (btnCal) btnCal.disabled = true;
             }
         });
 
-        if (jumlahSudah === 0) {
-            ringkasanProg.textContent = 'Belum Salur (0 dari ' + totalTarget + ' ' + satuan + ' · Sisa ' + totalTarget + ' ' + satuan + ' lagi)';
-        } else if (jumlahSudah >= totalTarget) {
-            ringkasanProg.textContent = 'Tersalur Semua (' + jumlahSudah + ' dari ' + totalTarget + ' ' + satuan + ' · Lunas 100%)';
-        } else {
-            ringkasanProg.textContent = jumlahSudah + ' dari ' + totalTarget + ' ' + satuan + ' Sudah Salur (Sisa ' + sisa + ' ' + satuan + ' lagi)';
-        }
-
-        totalAkumulasi.textContent = formatRupiah(jumlahSudah * nominalUnit);
+        infoSisaModal.textContent = jmlSudah >= totalTgt
+            ? 'Tersalur Semua (' + jmlSudah + '/' + totalTgt + ' ' + satuan + ' · Lunas 100%)'
+            : 'Sudah Salur ' + jmlSudah + '/' + totalTgt + ' ' + satuan + ' (Sisa ' + sisa + ' ' + satuan + ')';
+        totalAkumModal.textContent = jmlSudah + ' × ' + formatRp(nomUnit) + ' = ' + formatRp(jmlSudah * nomUnit);
     }
 
-    function renderChecklistModal(konfig, terpilihList) {
-        konfigAktifModal = konfig;
-        gridChecklist.innerHTML = '';
+    nominalUnitInp.addEventListener('input', hitungTotalModal);
 
-        badgeJadwal.textContent = 'Jadwal Program: ' + (konfig.nama_jenis || 'Triwulan') + ' (' + konfig.total_target + ' ' + konfig.satuan + ')';
+    document.querySelectorAll('.btn-buka-modal-salur').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const idPenerima = this.dataset.id || '';
+            const namaWarga  = this.dataset.nama || '-';
+            const namaProg   = this.dataset.program || '-';
+            const nomProgram = parseFloat(this.dataset.nominal || '0') || 0;
+            let konfig       = {};
+            let riwayat      = [];
 
-        (konfig.items || []).forEach(function (item) {
-            const ke         = parseInt(item.ke, 10);
-            const isChecked  = terpilihList.includes(ke);
-            const labelKartu = document.createElement('label');
+            try { konfig = JSON.parse(this.dataset.konfig || '{}'); } catch (e) {}
+            try { riwayat = JSON.parse(this.dataset.riwayat || '[]'); } catch (e) {}
 
-            labelKartu.style.cssText = 'display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; user-select: none; transition: all 0.15s ease;';
+            konfigAktif = konfig;
+            idPenerimaInp.value = idPenerima;
+            subJudul.textContent = namaWarga + ' — ' + namaProg;
+            judulModal.textContent = 'Checklist ' + (konfig.nama_jenis || 'Penyaluran');
+            nominalUnitInp.value = Math.round(nomProgram);
 
-            const cb = document.createElement('input');
-            cb.type    = 'checkbox';
-            cb.name    = 'periode_ke[]';
-            cb.value   = String(ke);
-            cb.checked = isChecked;
-            cb.style.marginTop = '3px';
-            cb.addEventListener('change', perbaruiRingkasanModal);
+            const petaSudah = {};
+            riwayat.forEach(function (rw) {
+                const ke = parseInt(rw.periode_ke, 10);
+                if (ke > 0) {
+                    petaSudah[ke] = isoKeDmy(rw.tanggal_salur) || tglHariIniDmy();
+                }
+            });
 
-            const teksWrap = document.createElement('div');
-            const judulItem = document.createElement('div');
-            judulItem.style.cssText = 'font-size: 12.5px; font-weight: 700; line-height: 1.25;';
-            judulItem.textContent = item.label_pendek || item.label;
+            gridModal.innerHTML = '';
+            (konfig.items || []).forEach(function (item) {
+                const ke        = parseInt(item.ke, 10);
+                const isChecked = Object.prototype.hasOwnProperty.call(petaSudah, ke);
+                const tglVal    = petaSudah[ke] || (isChecked ? tglHariIniDmy() : '');
 
-            const ketItem = document.createElement('div');
-            ketItem.style.cssText = 'font-size: 11px; color: #64748b; margin-top: 2px;';
-            ketItem.textContent = item.keterangan || '';
+                const card = document.createElement('div');
+                card.className = 'item-modal-periode';
+                card.style.cssText = 'padding: 8px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; background: #ffffff;';
 
-            teksWrap.appendChild(judulItem);
-            teksWrap.appendChild(ketItem);
+                const lbl = document.createElement('label');
+                lbl.style.cssText = 'display: flex; align-items: flex-start; gap: 7px; cursor: pointer;';
 
-            labelKartu.appendChild(cb);
-            labelKartu.appendChild(teksWrap);
-            gridChecklist.appendChild(labelKartu);
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.name = 'periode_ke[]';
+                cb.value = String(ke);
+                cb.checked = isChecked;
+                cb.style.marginTop = '3px';
+                cb.addEventListener('change', hitungTotalModal);
+
+                const txt = document.createElement('div');
+                txt.innerHTML = '<div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">' + (item.label_pendek || item.label) + '</div>' +
+                                '<div style="font-size: 11px; color: #64748b;">' + (item.keterangan || '') + '</div>';
+
+                lbl.appendChild(cb);
+                lbl.appendChild(txt);
+
+                const rowTgl = document.createElement('div');
+                rowTgl.style.cssText = 'margin-top: 6px; padding-top: 5px; border-top: 1px dashed #cbd5e1; display: flex; gap: 4px;';
+
+                const inpTgl = document.createElement('input');
+                inpTgl.type = 'text';
+                inpTgl.name = 'tanggal_salur[' + ke + ']';
+                inpTgl.className = 'form-kontrol tgl-modal-item';
+                inpTgl.setAttribute('data-no-format', '');
+                inpTgl.maxLength = 10;
+                inpTgl.placeholder = 'dd/mm/yyyy';
+                inpTgl.value = tglVal;
+                inpTgl.disabled = !isChecked;
+                inpTgl.style.cssText = 'height: 27px; min-height: 27px; font-size: 11.5px; padding: 2px 6px;';
+                inpTgl.addEventListener('input', function () {
+                    let v = this.value.replace(/\D/g, '').slice(0, 8);
+                    this.value = v.length >= 5 ? (v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4))
+                        : (v.length >= 3 ? (v.slice(0, 2) + '/' + v.slice(2)) : v);
+                });
+
+                const hiddenDate = document.createElement('input');
+                hiddenDate.type = 'date';
+                hiddenDate.style.cssText = 'position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;';
+                hiddenDate.addEventListener('change', function () {
+                    if (this.value) inpTgl.value = isoKeDmy(this.value);
+                });
+
+                const btnCal = document.createElement('button');
+                btnCal.type = 'button';
+                btnCal.className = 'tombol tombol-netral btn-cal-modal';
+                btnCal.innerHTML = '&#128197;';
+                btnCal.disabled = !isChecked;
+                btnCal.style.cssText = 'height: 27px; min-height: 27px; padding: 0 6px; font-size: 11px;';
+                btnCal.addEventListener('click', function () {
+                    const iso = dmyKeIso(inpTgl.value);
+                    if (iso) hiddenDate.value = iso;
+                    if (typeof hiddenDate.showPicker === 'function') hiddenDate.showPicker();
+                    else hiddenDate.click();
+                });
+
+                rowTgl.appendChild(inpTgl);
+                rowTgl.appendChild(hiddenDate);
+                rowTgl.appendChild(btnCal);
+
+                card.appendChild(lbl);
+                card.appendChild(rowTgl);
+                gridModal.appendChild(card);
+            });
+
+            hitungTotalModal();
+            modal.style.display = 'flex';
         });
-
-        perbaruiRingkasanModal();
-    }
-
-    if (inputNominal) {
-        inputNominal.addEventListener('input', perbaruiRingkasanModal);
-    }
-
-    if (btnCentangSemua) {
-        btnCentangSemua.addEventListener('click', function () {
-            gridChecklist.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = true; });
-            perbaruiRingkasanModal();
-        });
-    }
-
-    if (btnKosongkan) {
-        btnKosongkan.addEventListener('click', function () {
-            gridChecklist.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
-            perbaruiRingkasanModal();
-        });
-    }
-
-    document.addEventListener('click', function (e) {
-        const btn = e.target.closest('.btn-buka-modal-salur');
-        if (!btn || !modalSalur) return;
-
-        inputIdSalur.value = btn.getAttribute('data-id') || '';
-        if (inputRedirect) {
-            inputRedirect.value = window.location.search.replace(/^\?/, '');
-        }
-        subModal.textContent = (btn.getAttribute('data-nama') || '-') + ' • ' + (btn.getAttribute('data-program') || '-');
-        inputNominal.value = btn.getAttribute('data-nominal') || '0';
-
-        let konfig = null;
-        let terpilih = [];
-        try {
-            konfig = JSON.parse(btn.getAttribute('data-konfig') || 'null');
-            terpilih = JSON.parse(btn.getAttribute('data-terpilih') || '[]');
-        } catch (err) {}
-
-        if (konfig) {
-            renderChecklistModal(konfig, terpilih);
-        }
-
-        modalSalur.classList.add('aktif');
     });
 
-    function tutupModalSalur() {
-        if (modalSalur) modalSalur.classList.remove('aktif');
-    }
-
-    if (btnTutup) btnTutup.addEventListener('click', tutupModalSalur);
-    if (btnBatal) btnBatal.addEventListener('click', tutupModalSalur);
-    if (modalSalur) {
-        modalSalur.addEventListener('click', function (e) {
-            if (e.target === modalSalur) tutupModalSalur();
-        });
-    }
-});
+    document.getElementById('btnModalCentangSemua')?.addEventListener('click', function () {
+        gridModal.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = true; });
+        hitungTotalModal();
+    });
+    document.getElementById('btnModalReset')?.addEventListener('click', function () {
+        gridModal.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
+        hitungTotalModal();
+    });
+    document.getElementById('btnTutupModalSalur')?.addEventListener('click', function () { modal.style.display = 'none'; });
+    document.getElementById('btnBatalModalSalur')?.addEventListener('click', function () { modal.style.display = 'none'; });
+})();
 </script>
 
 <?= $this->endSection() ?>

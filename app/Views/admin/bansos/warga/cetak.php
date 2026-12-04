@@ -95,10 +95,21 @@ $totalSemuaNominal = 0.0;
                 $targetUnit    = (int) ($b['target_periode'] ?? $konfig['total_target']);
                 $jumlahSudah   = (int) ($b['jumlah_sudah_unit'] ?? 0);
                 $sisaUnit      = (int) ($b['sisa_periode'] ?? max(0, $targetUnit - $jumlahSudah));
+                $nominalUnit   = (float) ($b['nominal_bantuan'] ?? 0);
                 $totalDiterima = (float) ($b['total_nominal_salur'] ?? 0);
+                if ($totalDiterima <= 0 && $jumlahSudah > 0 && $nominalUnit > 0) {
+                    $totalDiterima = $jumlahSudah * $nominalUnit;
+                }
                 $totalSemuaNominal += $totalDiterima;
-                $rentangSalur  = $b['rentang_salur'] ?? [];
-                $daftarLabel   = array_column($rentangSalur, 'label');
+
+                $rincianPeriodeTgl = [];
+                foreach (($b['riwayat_salur'] ?? []) as $rw) {
+                    $lbl = str_replace('Bulan ', '', (string) ($rw['label_periode'] ?? ''));
+                    $tgl = (! empty($rw['tanggal_salur']) && $rw['tanggal_salur'] !== '0000-00-00')
+                        ? date('d/m/Y', strtotime((string) $rw['tanggal_salur']))
+                        : '-';
+                    $rincianPeriodeTgl[] = "{$lbl} ({$tgl})";
+                }
 
                 if ($jumlahSudah <= 0) {
                     $statusTeks = 'BELUM SALUR (0/' . $targetUnit . ' ' . $konfig['satuan'] . ')';
@@ -116,7 +127,7 @@ $totalSemuaNominal = 0.0;
                     <td><?= esc($b['nama_dusun'] ?? '-') ?></td>
                     <td><?= esc($b['nama_program'] ?? '-') ?> (<?= esc($konfig['nama_jenis']) ?>)</td>
                     <td style="font-weight: bold;"><?= esc($statusTeks) ?></td>
-                    <td><?= ! empty($daftarLabel) ? esc(implode(', ', $daftarLabel)) : '-' ?></td>
+                    <td><?= ! empty($rincianPeriodeTgl) ? esc(implode(', ', $rincianPeriodeTgl)) : '-' ?></td>
                     <td style="text-align: right; font-weight: bold;">
                         <?= $isExcel ? (int) $totalDiterima : number_format($totalDiterima, 0, ',', '.') ?>
                     </td>
