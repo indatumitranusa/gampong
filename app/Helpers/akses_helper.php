@@ -119,6 +119,28 @@ if (! function_exists('daftar_modul_otoritas')) {
                     'hapus'  => 'Hapus UMKM',
                 ],
             ],
+            'berita' => [
+    'grup'  => 'Pelayanan & Program',
+    'label' => 'Berita',
+    'aksi'  => [
+        'lihat'  => 'Lihat',
+        'tambah' => 'Tambah',
+        'ubah'   => 'Ubah',
+        'hapus'  => 'Hapus',
+        'kelola' => 'Kelola',
+    ],
+],
+'ppid' => [
+    'grup'  => 'Pelayanan & Program',
+    'label' => 'PPID (Informasi Publik)',
+    'aksi'  => [
+        'lihat'  => 'Lihat',
+        'tambah' => 'Tambah',
+        'ubah'   => 'Ubah',
+        'hapus'  => 'Hapus',
+        'kelola' => 'Kelola',
+    ],
+],
             'pengaduan' => [
                 'grup' => 'Pelayanan & Program',
                 'nama' => 'Pengaduan Warga',

@@ -130,7 +130,7 @@ class AkunPerangkatController extends BaseController
         $sekdesOperator = [];
         $modulSekdes = [
             'penduduk', 'keluarga', 'mutasi',
-            'surat', 'buku_administrasi', 'bansos', 'umkm', 'pengaduan', 'event',
+            'surat', 'buku_administrasi', 'bansos', 'umkm', 'berita', 'ppid', 'pengaduan', 'event',
             'pengaturan_desa', 'pengaturan_wilayah', 'perangkat_desa', 'pengaturan_notifikasi',
             'akun_warga', 'pengaturan_publik',
         ];
@@ -151,6 +151,8 @@ class AkunPerangkatController extends BaseController
             'buku_administrasi' => ['lihat' => true, 'tambah' => true, 'ubah' => true],
             'bansos'            => ['lihat' => true, 'warga' => true],
             'umkm'              => ['lihat' => true, 'tambah' => true, 'ubah' => true],
+            'berita'            => ['lihat' => true, 'tambah' => true, 'ubah' => true],
+            'ppid'              => ['lihat' => true, 'tambah' => true, 'ubah' => true],
             'pengaduan'         => ['lihat' => true, 'tanggapi' => true],
             'event'             => ['lihat' => true, 'tambah' => true, 'ubah' => true],
             'akun_warga'        => ['lihat' => true, 'tambah' => true, 'ubah' => true],
@@ -171,6 +173,8 @@ class AkunPerangkatController extends BaseController
             'keluarga'  => ['lihat' => true],
             'bansos'    => ['lihat' => true],
             'umkm'      => ['lihat' => true, 'tambah' => true, 'ubah' => true],
+            'berita'    => ['lihat' => true],
+            'ppid'      => ['lihat' => true],
             'event'     => ['lihat' => true, 'tambah' => true, 'ubah' => true],
             'pengaduan' => ['lihat' => true],
         ];
@@ -619,6 +623,7 @@ class AkunPerangkatController extends BaseController
                     'nama_lengkap' => $namaLengkap,
                     'username'     => $username,
                     'jabatan'      => $jabatan,
+                    'foto_profil'  => $akunLama['foto_profil'] ?? null,
                     'super_admin'  => (int) ($akunLama['super_admin'] ?? 0),
                     'id_dusun'     => $idDusun > 0 ? $idDusun : null,
                     'nama_dusun'   => $namaDusunBaru,

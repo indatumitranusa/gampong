@@ -110,31 +110,72 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->get('buku-administrasi/cetak/(:segment)', 'Admin\BukuAdministrasiController::cetak/$1');
     $routes->get('buku-administrasi/ekspor-excel/(:segment)', 'Admin\BukuAdministrasiController::eksporExcel/$1');
 
+    // Modul Bansos
     $routes->group('bansos', ['namespace' => 'App\Controllers\Admin'], static function ($routes) {
-    $routes->get('/', 'BansosController::index');
+        $routes->get('/', 'BansosController::index');
 
-    // Program Bansos
-    $routes->get('program', 'BansosController::program');
-    $routes->get('program/tambah', 'BansosController::tambahProgram');
-    $routes->post('program/simpan', 'BansosController::simpanProgram');
-    $routes->get('program/ubah/(:num)', 'BansosController::ubahProgram/$1');
-    $routes->post('program/perbarui/(:num)', 'BansosController::perbaruiProgram/$1');
-    $routes->post('program/hapus/(:num)', 'BansosController::hapusProgram/$1');
+        // Program Bansos
+        $routes->get('program', 'BansosController::program');
+        $routes->get('program/tambah', 'BansosController::tambahProgram');
+        $routes->post('program/simpan', 'BansosController::simpanProgram');
+        $routes->get('program/ubah/(:num)', 'BansosController::ubahProgram/$1');
+        $routes->post('program/perbarui/(:num)', 'BansosController::perbaruiProgram/$1');
+        $routes->post('program/hapus/(:num)', 'BansosController::hapusProgram/$1');
 
-    // Bansos Warga
-    $routes->get('warga', 'BansosController::warga');
-    $routes->get('warga/tambah', 'BansosController::tambahWarga');
-    $routes->get('warga/cek-duplikat', 'Admin\BansosController::cekDuplikatWarga');
-    $routes->post('warga/simpan', 'BansosController::simpanWarga');
-    $routes->get('warga/ubah/(:num)', 'BansosController::ubahWarga/$1');
-    $routes->post('warga/perbarui/(:num)', 'BansosController::perbaruiWarga/$1');
-    $routes->post('warga/hapus/(:num)', 'BansosController::hapusWarga/$1');
-    $routes->get('warga/cari-penduduk', 'BansosController::cariPenduduk');
-    $routes->get('warga/ekspor-excel', 'BansosController::eksporExcelWarga');
-    $routes->get('warga/cetak', 'BansosController::cetakWarga');
-    $routes->post('warga/salurkan', 'BansosController::simpanPenyaluran');
-    $routes->post('warga/hapus-salur/(:num)', 'BansosController::hapusPenyaluran/$1');
-});
+        // Bansos Warga
+        $routes->get('warga', 'BansosController::warga');
+        $routes->get('warga/tambah', 'BansosController::tambahWarga');
+        $routes->get('warga/cek-duplikat', 'BansosController::cekDuplikatWarga');
+        $routes->post('warga/simpan', 'BansosController::simpanWarga');
+        $routes->get('warga/ubah/(:num)', 'BansosController::ubahWarga/$1');
+        $routes->post('warga/perbarui/(:num)', 'BansosController::perbaruiWarga/$1');
+        $routes->post('warga/hapus/(:num)', 'BansosController::hapusWarga/$1');
+        $routes->get('warga/cari-penduduk', 'BansosController::cariPenduduk');
+        $routes->get('warga/ekspor-excel', 'BansosController::eksporExcelWarga');
+        $routes->get('warga/cetak', 'BansosController::cetakWarga');
+        $routes->post('warga/salurkan', 'BansosController::simpanPenyaluran');
+        $routes->post('warga/hapus-salur/(:num)', 'BansosController::hapusPenyaluran/$1');
+    });
+
+    // Modul UMKM Gampong
+    $routes->group('umkm', static function ($routes) {
+        $routes->get('/', 'Admin\UmkmController::index');
+        $routes->get('tambah', 'Admin\UmkmController::tambah');
+        $routes->post('simpan', 'Admin\UmkmController::simpan');
+        $routes->get('ubah/(:num)', 'Admin\UmkmController::ubah/$1');
+        $routes->post('perbarui/(:num)', 'Admin\UmkmController::perbarui/$1');
+        $routes->post('hapus/(:num)', 'Admin\UmkmController::hapus/$1');
+        $routes->post('toggle-status/(:num)', 'Admin\UmkmController::toggleStatus/$1');
+        $routes->post('toggle-publik/(:num)', 'Admin\UmkmController::togglePublik/$1');
+        $routes->get('cari-penduduk', 'Admin\UmkmController::cariPenduduk');
+        $routes->get('cetak', 'Admin\UmkmController::cetak');
+        $routes->get('ekspor-excel', 'Admin\UmkmController::eksporExcel');
+    });
+
+    // Modul Berita & Informasi Publik
+    $routes->group('berita', static function ($routes) {
+        $routes->get('/', 'Admin\BeritaController::index');
+        $routes->get('tambah', 'Admin\BeritaController::tambah');
+        $routes->post('simpan', 'Admin\BeritaController::simpan');
+        $routes->get('ubah/(:num)', 'Admin\BeritaController::ubah/$1');
+        $routes->post('perbarui/(:num)', 'Admin\BeritaController::perbarui/$1');
+        $routes->post('hapus/(:num)', 'Admin\BeritaController::hapus/$1');
+        $routes->post('toggle-status/(:num)', 'Admin\BeritaController::toggleStatus/$1');
+        $routes->post('toggle-unggulan/(:num)', 'Admin\BeritaController::toggleUnggulan/$1');
+        $routes->post('upload-media', 'Admin\BeritaController::uploadMedia');
+    });
+
+    // Modul PPID & Daftar Informasi Publik
+    $routes->group('ppid', static function ($routes) {
+        $routes->get('/', 'Admin\PpidController::index');
+        $routes->get('tambah', 'Admin\PpidController::tambah');
+        $routes->post('simpan', 'Admin\PpidController::simpan');
+        $routes->get('ubah/(:num)', 'Admin\PpidController::ubah/$1');
+        $routes->post('perbarui/(:num)', 'Admin\PpidController::perbarui/$1');
+        $routes->get('unduh/(:num)', 'Admin\PpidController::unduh/$1');
+        $routes->post('toggle-publik/(:num)', 'Admin\PpidController::togglePublik/$1');
+        $routes->post('hapus/(:num)', 'Admin\PpidController::hapus/$1');
+    });
 
     // Manajemen Perangkat Gampong & Struktur Organisasi
     $routes->get('perangkat', 'Admin\PerangkatController::index');
@@ -157,7 +198,7 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->post('akun-warga/hapus/(:num)', 'Admin\AkunWargaController::hapus/$1');
     $routes->get('akun-warga/cari-warga', 'Admin\AkunWargaController::cariWarga');
 
-// Pengaturan Akun Mandiri (Profil, Foto Profil, & Ubah Sandi Perangkat Login)
+    // Pengaturan Akun Mandiri (Profil, Foto Profil, & Ubah Sandi Perangkat Login)
     $routes->get('profil-akun', 'Admin\ProfilAkunController::index');
     $routes->get('profil-akun/foto/(:segment)', 'Admin\ProfilAkunController::foto/$1');
     $routes->post('profil-akun/simpan-profil', 'Admin\ProfilAkunController::simpanProfil');

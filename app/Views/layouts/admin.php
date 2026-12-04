@@ -367,7 +367,7 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
             <?php endif; ?>
 
             <!-- Kelompok 2: Pelayanan & Program -->
-            <?php if (punya_akses_modul('surat') || punya_akses_modul('buku_administrasi') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses_modul('pengaduan') || punya_akses_modul('event')) : ?>
+            <?php if (punya_akses_modul('surat') || punya_akses_modul('buku_administrasi') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses('umkm', 'lihat') || punya_akses_modul('berita') || punya_akses('berita', 'lihat') || punya_akses_modul('ppid') || punya_akses('ppid', 'lihat') || punya_akses_modul('pengaduan') || punya_akses_modul('event')) : ?>
                 <div class="sidebar-grup-judul">Pelayanan &amp; Program</div>
                 <?php if (punya_akses_modul('surat')) : ?>
                     <?php
@@ -409,34 +409,48 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
                 <?php endif; ?>
 
                 <?php if (punya_akses_modul('bansos')) : ?>
-    <?php
-    $isBansosAktif  = str_starts_with($segmenAktif, 'admin/bansos');
-    $isProgramAktif = str_starts_with($segmenAktif, 'admin/bansos/program');
-    $isWargaAktif   = str_starts_with($segmenAktif, 'admin/bansos/warga');
-    ?>
-    <div class="sidebar-grup-item <?= $isBansosAktif ? 'terbuka aktif' : '' ?>">
-        <button type="button" class="sidebar-induk <?= $isBansosAktif ? 'aktif' : '' ?>" data-toggle-sidebar-sub aria-expanded="<?= $isBansosAktif ? 'true' : 'false' ?>">
-            <span class="sidebar-induk-kiri">
-                <span data-ikon="bansos"></span>
-                <span>Bansos</span>
-            </span>
-            <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
-        </button>
-        <div class="sidebar-submenu <?= $isBansosAktif ? 'terbuka' : '' ?>">
-            <?php if (punya_akses('bansos', 'program')) : ?>
-                <a href="<?= site_url('admin/bansos/program') ?>" class="sidebar-sublink <?= $isProgramAktif ? 'aktif' : '' ?>">Program Bansos</a>
-            <?php endif; ?>
-            <?php if (punya_akses('bansos', 'warga') || punya_akses('bansos', 'lihat')) : ?>
-                <a href="<?= site_url('admin/bansos/warga') ?>" class="sidebar-sublink <?= $isWargaAktif ? 'aktif' : '' ?>">Bansos Warga</a>
-            <?php endif; ?>
-        </div>
-    </div>
-<?php endif; ?>
+                    <?php
+                    $isBansosAktif  = str_starts_with($segmenAktif, 'admin/bansos');
+                    $isProgramAktif = str_starts_with($segmenAktif, 'admin/bansos/program');
+                    $isWargaAktif   = str_starts_with($segmenAktif, 'admin/bansos/warga');
+                    ?>
+                    <div class="sidebar-grup-item <?= $isBansosAktif ? 'terbuka aktif' : '' ?>">
+                        <button type="button" class="sidebar-induk <?= $isBansosAktif ? 'aktif' : '' ?>" data-toggle-sidebar-sub aria-expanded="<?= $isBansosAktif ? 'true' : 'false' ?>">
+                            <span class="sidebar-induk-kiri">
+                                <span data-ikon="bansos"></span>
+                                <span>Bansos</span>
+                            </span>
+                            <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
+                        </button>
+                        <div class="sidebar-submenu <?= $isBansosAktif ? 'terbuka' : '' ?>">
+                            <?php if (punya_akses('bansos', 'program')) : ?>
+                                <a href="<?= site_url('admin/bansos/program') ?>" class="sidebar-sublink <?= $isProgramAktif ? 'aktif' : '' ?>">Program Bansos</a>
+                            <?php endif; ?>
+                            <?php if (punya_akses('bansos', 'warga') || punya_akses('bansos', 'lihat')) : ?>
+                                <a href="<?= site_url('admin/bansos/warga') ?>" class="sidebar-sublink <?= $isWargaAktif ? 'aktif' : '' ?>">Bansos Warga</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
-                <?php if (punya_akses('umkm', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul UMKM untuk pendataan pelaku usaha mikro dan jenis usaha masyarakat akan dibangun pada tahap berikutnya." class="sidebar-link">
+                <?php if (punya_akses_modul('umkm') || punya_akses('umkm', 'lihat') || punya_akses('umkm', 'kelola') || $isSuperAdmin) : ?>
+                    <a href="<?= site_url('admin/umkm') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/umkm') ? 'aktif' : '' ?>">
                         <span data-ikon="umkm"></span>
                         <span>UMKM</span>
+                    </a>
+                <?php endif; ?>
+
+                <?php if (punya_akses_modul('berita') || punya_akses('berita', 'lihat') || punya_akses('berita', 'kelola') || $isSuperAdmin) : ?>
+                    <a href="<?= site_url('admin/berita') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/berita') ? 'aktif' : '' ?>">
+                        <span data-ikon="berita"></span>
+                        <span>Berita</span>
+                    </a>
+                <?php endif; ?>
+
+                <?php if (punya_akses_modul('ppid') || punya_akses('ppid', 'lihat') || punya_akses('ppid', 'kelola') || $isSuperAdmin) : ?>
+                    <a href="<?= site_url('admin/ppid') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/ppid') ? 'aktif' : '' ?>">
+                        <span data-ikon="ppid"></span>
+                        <span>PPID</span>
                     </a>
                 <?php endif; ?>
 
@@ -957,7 +971,10 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
     const judulTopbar  = document.querySelector('.topbar-judul-halaman');
     const cacheIkonSvg = {
         'wilayah': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg>',
-        'buku': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'
+        'buku': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+        'umkm': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+        'berita': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>',
+        'ppid': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>'
     };
     let pengontrolFetch = null;
 

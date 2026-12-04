@@ -2,10 +2,40 @@
 
 <?= $this->section('konten') ?>
 <?php
-$sebutan = esc($sebutanDesa ?? 'Gampong');
-$edit    = $akunEdit ?? null;
-$hakEdit = is_array($edit['hak_akses_arr'] ?? null) ? $edit['hak_akses_arr'] : [];
+$sebutan   = esc($sebutanDesa ?? 'Gampong');
+$edit      = $akunEdit ?? null;
+$hakEdit   = is_array($edit['hak_akses_arr'] ?? null) ? $edit['hak_akses_arr'] : [];
 $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah));
+
+// Pastikan modul Berita & PPID selalu tersedia pada grup Pelayanan & Program tanpa merusak kamus modul yang ada
+$grupModulTampil = is_array($grupModul ?? null) ? $grupModul : [];
+if (! isset($grupModulTampil['Pelayanan & Program']) || ! is_array($grupModulTampil['Pelayanan & Program'])) {
+    $grupModulTampil['Pelayanan & Program'] = [];
+}
+if (! isset($grupModulTampil['Pelayanan & Program']['berita'])) {
+    $grupModulTampil['Pelayanan & Program']['berita'] = [
+        'nama' => 'Berita',
+        'aksi' => [
+            'lihat'  => 'Lihat',
+            'tambah' => 'Tambah',
+            'ubah'   => 'Ubah',
+            'hapus'  => 'Hapus',
+            'kelola' => 'Kelola',
+        ],
+    ];
+}
+if (! isset($grupModulTampil['Pelayanan & Program']['ppid'])) {
+    $grupModulTampil['Pelayanan & Program']['ppid'] = [
+        'nama' => 'PPID (Informasi Publik)',
+        'aksi' => [
+            'lihat'  => 'Lihat',
+            'tambah' => 'Tambah',
+            'ubah'   => 'Ubah',
+            'hapus'  => 'Hapus',
+            'kelola' => 'Kelola',
+        ],
+    ];
+}
 ?>
 
 <div class="flex-antara" style="margin-bottom: 18px;">
@@ -203,7 +233,7 @@ $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah)
                     <?php $dusunVal = (int) old('id_dusun', (string) ($edit['id_dusun'] ?? 0)); ?>
                     <select id="selectDusunAkun" name="id_dusun" class="form-kontrol">
                         <option value="0">Semua Wilayah <?= $sebutan ?> (Tingkat Gampong)</option>
-                        <?php foreach ($daftarDusun as $dsn): ?>
+                        <?php foreach (($daftarDusun ?? []) as $dsn): ?>
                             <option value="<?= (int) $dsn['id'] ?>" <?= $dusunVal === (int) $dsn['id'] ? 'selected' : '' ?>>
                                 Khusus <?= esc($dsn['nama_dusun']) ?>
                             </option>
@@ -231,8 +261,8 @@ $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah)
                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <select id="selectPresetOtoritas" class="form-kontrol" style="width: auto; height: 34px; font-size: 12.5px;">
                             <option value="">-- Terapkan Paket Jabatan --</option>
-                            <?php foreach ($presetOtoritas as $kodePreset => $infoPreset): ?>
-                                <option value="<?= esc($kodePreset) ?>"><?= esc($infoPreset['label']) ?></option>
+                            <?php foreach (($presetOtoritas ?? []) as $kodePreset => $infoPreset): ?>
+                                <option value="<?= esc((string) $kodePreset) ?>"><?= esc((string) ($infoPreset['label'] ?? $kodePreset)) ?></option>
                             <?php endforeach; ?>
                         </select>
                         <button type="button" id="btnCentangSemuaAkses" class="tombol tombol-garis tombol-kecil">Pilih Semua</button>
@@ -241,19 +271,26 @@ $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah)
                 </div>
 
                 <div style="padding: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px;">
-                    <?php foreach ($grupModul as $namaGrup => $daftarModul): ?>
+                    <?php foreach ($grupModulTampil as $namaGrup => $daftarModul): ?>
+                        <?php if (! is_array($daftarModul) || empty($daftarModul)) continue; ?>
                         <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; background: #ffffff;">
                             <div style="font-weight: 700; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--warna-utama-gelap); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
-                                <?= esc($namaGrup) ?>
+                                <?= esc((string) $namaGrup) ?>
                             </div>
 
                             <?php foreach ($daftarModul as $kodeModul => $meta): ?>
+                                <?php
+                                $namaModulTampil = is_array($meta)
+                                    ? ($meta['nama'] ?? ($meta['label'] ?? ucwords(str_replace('_', ' ', (string) $kodeModul))))
+                                    : ucwords(str_replace('_', ' ', (string) $kodeModul));
+                                $daftarAksiModul = is_array($meta['aksi'] ?? null) ? $meta['aksi'] : [];
+                                ?>
                                 <div style="margin-bottom: 11px; padding-bottom: 9px; border-bottom: 1px dashed #f1f5f9;">
                                     <div style="font-weight: 600; font-size: 13px; color: var(--warna-teks); margin-bottom: 5px;">
-                                        <?= esc($meta['nama']) ?>
+                                        <?= esc((string) $namaModulTampil) ?>
                                     </div>
                                     <div style="display: flex; flex-wrap: wrap; gap: 6px 12px;">
-                                        <?php foreach (($meta['aksi'] ?? []) as $kodeAksi => $labelAksi): ?>
+                                        <?php foreach ($daftarAksiModul as $kodeAksi => $labelAksi): ?>
                                             <?php
                                             $oldAkses = old('hak_akses');
                                             $tercentang = is_array($oldAkses)
@@ -264,13 +301,13 @@ $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah)
                                                 <input
                                                     type="checkbox"
                                                     class="cb-hak-akses"
-                                                    data-modul="<?= esc($kodeModul) ?>"
-                                                    data-aksi="<?= esc($kodeAksi) ?>"
-                                                    name="hak_akses[<?= esc($kodeModul) ?>][<?= esc($kodeAksi) ?>]"
+                                                    data-modul="<?= esc((string) $kodeModul) ?>"
+                                                    data-aksi="<?= esc((string) $kodeAksi) ?>"
+                                                    name="hak_akses[<?= esc((string) $kodeModul) ?>][<?= esc((string) $kodeAksi) ?>]"
                                                     value="1"
                                                     <?= $tercentang ? 'checked' : '' ?>
                                                 >
-                                                <span><?= esc($labelAksi) ?></span>
+                                                <span><?= esc((string) $labelAksi) ?></span>
                                             </label>
                                         <?php endforeach; ?>
                                     </div>
@@ -349,12 +386,12 @@ $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah)
                 <?php else: ?>
                     <?php foreach ($daftarAkun as $i => $ak): ?>
                         <?php
-                        $isAktif      = (int) ($ak['status_aktif'] ?? 0) === 1;
-                        $isAkunSuper  = (int) ($ak['super_admin'] ?? 0) === 1;
+                        $isAktif       = (int) ($ak['status_aktif'] ?? 0) === 1;
+                        $isAkunSuper   = (int) ($ak['super_admin'] ?? 0) === 1;
                         $isDiriSendiri = (int) ($ak['id'] ?? 0) === (int) ($idLoginSekarang ?? 0);
-                        $sedangDiubah = $edit && (int) ($ak['id'] ?? 0) === (int) ($edit['id'] ?? 0);
+                        $sedangDiubah  = $edit && (int) ($ak['id'] ?? 0) === (int) ($edit['id'] ?? 0);
 
-                        $aksesRow   = json_decode((string) ($ak['hak_akses'] ?? ''), true);
+                        $aksesRow    = json_decode((string) ($ak['hak_akses'] ?? ''), true);
                         $jumlahModul = 0;
                         $jumlahIzin  = 0;
                         if (is_array($aksesRow)) {
@@ -427,7 +464,14 @@ $bolehForm = ($edit && ! empty($bolehUbah)) || (! $edit && ! empty($bolehTambah)
                                             </a>
                                         <?php endif; ?>
                                         <?php if (! empty($bolehHapus) && ! $isDiriSendiri && ! $isAkunSuper): ?>
-                                            <form method="post" action="<?= site_url('admin/akun-perangkat/hapus/' . (int) $ak['id']) ?>" style="display: inline;" onsubmit="return confirm('Hapus akun <?= esc($ak['nama_lengkap'], 'js') ?> (<?= esc($ak['username'], 'js') ?>)?');">
+                                            <form
+                                                method="post"
+                                                action="<?= site_url('admin/akun-perangkat/hapus/' . (int) $ak['id']) ?>"
+                                                style="display: inline;"
+                                                data-judul="Hapus Akun Perangkat"
+                                                data-konfirmasi="Hapus akun <?= esc($ak['nama_lengkap']) ?> (<?= esc($ak['username']) ?>)?"
+                                                data-bahaya
+                                            >
                                                 <?= csrf_field() ?>
                                                 <button type="submit" class="tombol tombol-bahaya tombol-kecil">
                                                     Hapus
