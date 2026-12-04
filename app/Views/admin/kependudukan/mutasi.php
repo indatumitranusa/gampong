@@ -3,28 +3,235 @@
 <?= $this->section('konten') ?>
 
 <?php
+$req            = service('request');
 $perPageAktif   = (int) ($perPage ?? 30);
 $pilihanPerPage = $pilihanLimit ?? [10, 30, 100, 500];
 
-$halamanAktif = isset($pager) ? max(1, (int) $pager->getCurrentPage('mutasi')) : 1;
+$halamanAktif = isset($pager) ? max(1, (int) $pager->getCurrentPage('mutasi')) : max(1, (int) ($req->getGet('page_mutasi') ?? 1));
 $totalHalaman = isset($pager) ? max(1, (int) $pager->getPageCount('mutasi')) : 1;
 $totalData    = isset($pager) ? (int) $pager->getTotal('mutasi') : count($daftarMutasi);
+
+$filterQ         = (string) ($filter['q'] ?? $req->getGet('q') ?? '');
+$filterDusun     = (string) ($filter['dusun'] ?? $req->getGet('dusun') ?? '');
+$filterJenis     = (string) ($filter['jenis_mutasi'] ?? $req->getGet('jenis_mutasi') ?? '');
+$filterTglDari   = (string) ($filter['tgl_dari'] ?? $req->getGet('tgl_dari') ?? '');
+$filterTglSampai = (string) ($filter['tgl_sampai'] ?? $req->getGet('tgl_sampai') ?? '');
+
+// Ambil daftar tahun terbaru dan tahun yang memiliki data pada tabel mutasi_penduduk
+$tahunSekarang    = (int) date('Y');
+$daftarTahun      = [];
+$jumlahPerTahun   = [];
+$adaInputTahunGet = $req->getGet('tahun') !== null || isset($filter['tahun']);
+
+if (! empty($daftarTahunMutasi) && is_array($daftarTahunMutasi)) {
+    foreach ($daftarTahunMutasi as $thItem) {
+        $thInt = (int) $thItem;
+        if ($thInt > 1900) {
+            $daftarTahun[] = $thInt;
+        }
+    }
+} else {
+    try {
+        $dbMutasi = \Config\Database::connect();
+        if ($dbMutasi->tableExists('mutasi_penduduk')) {
+            $rowsTahun = $dbMutasi->query(
+                "SELECT YEAR(tanggal_mutasi) AS th, COUNT(*) AS jml
+                 FROM mutasi_penduduk
+                 WHERE tanggal_mutasi IS NOT NULL AND tanggal_mutasi <> '0000-00-00'
+                 GROUP BY YEAR(tanggal_mutasi)
+                 ORDER BY th DESC"
+            )->getResultArray();
+
+            foreach ($rowsTahun as $rt) {
+                $thInt = (int) ($rt['th'] ?? 0);
+                if ($thInt > 1900) {
+                    $daftarTahun[]          = $thInt;
+                    $jumlahPerTahun[$thInt] = (int) ($rt['jml'] ?? 0);
+                }
+            }
+        }
+    } catch (\Throwable $e) {
+        // Gunakan fallback tahun berjalan jika gagal membaca database
+    }
+}
+
+if (! in_array($tahunSekarang, $daftarTahun, true)) {
+    $daftarTahun[] = $tahunSekarang;
+}
+rsort($daftarTahun, SORT_NUMERIC);
+$daftarTahun  = array_values(array_unique($daftarTahun));
+$tahunTerbaru = (int) ($daftarTahun[0] ?? $tahunSekarang);
+
+// Tentukan tahun aktif: jika parameter tahun tidak dikirim & tidak ada filter rentang tanggal, default ke tahun terbaru
+$rawTahun = $filter['tahun'] ?? $req->getGet('tahun');
+if ($rawTahun === null) {
+    $filterTahun = ($filterTglDari !== '' || $filterTglSampai !== '') ? '' : (string) $tahunTerbaru;
+} else {
+    $rawTahunStr = trim((string) $rawTahun);
+    $filterTahun = ($rawTahunStr === 'semua' || $rawTahunStr === '') ? '' : (string) ((int) $rawTahunStr);
+}
+
+// Sinkronisasi data tabel & statistik sesuai tahun yang dipilih jika controller belum memfilter parameter 'tahun'
+if (! isset($filter['tahun'])) {
+    try {
+        $dbMutasi = $dbMutasi ?? \Config\Database::connect();
+        if ($dbMutasi->tableExists('mutasi_penduduk')) {
+            $kolomMutasi = $dbMutasi->getFieldNames('mutasi_penduduk');
+            $dusunAktif  = ! empty($terkunciDusun) ? (string) ((int) $terkunciDusun) : $filterDusun;
+
+            // 1. Hitung ulang statistik ringkas sesuai tahun terpilih
+            $statBuilder = $dbMutasi->table('mutasi_penduduk m');
+            if ($filterTahun !== '') {
+                $statBuilder->where('YEAR(m.tanggal_mutasi)', (int) $filterTahun);
+            }
+            if ($dusunAktif !== '') {
+                if (in_array('id_dusun', $kolomMutasi, true)) {
+                    $statBuilder->where('m.id_dusun', (int) $dusunAktif);
+                } elseif (in_array('dusun_id', $kolomMutasi, true)) {
+                    $statBuilder->where('m.dusun_id', (int) $dusunAktif);
+                } elseif ($dbMutasi->tableExists('penduduk') && in_array('id_penduduk', $kolomMutasi, true)) {
+                    $statBuilder->join('penduduk ps', 'ps.id = m.id_penduduk', 'left')
+                        ->where('ps.id_dusun', (int) $dusunAktif);
+                }
+            }
+            $rowsStat = $statBuilder
+                ->select('UPPER(m.jenis_mutasi) AS jenis, COUNT(*) AS total')
+                ->groupBy('UPPER(m.jenis_mutasi)')
+                ->get()
+                ->getResultArray();
+
+            $statHitung = [
+                'tahun'  => $filterTahun !== '' ? $filterTahun : 'Semua Tahun',
+                'lahir'  => 0,
+                'datang' => 0,
+                'pindah' => 0,
+                'mati'   => 0,
+            ];
+            foreach ($rowsStat as $rs) {
+                $jns = (string) ($rs['jenis'] ?? '');
+                $tot = (int) ($rs['total'] ?? 0);
+                if ($jns === 'LAHIR') $statHitung['lahir'] = $tot;
+                if ($jns === 'DATANG') $statHitung['datang'] = $tot;
+                if ($jns === 'PINDAH') $statHitung['pindah'] = $tot;
+                if ($jns === 'MATI') $statHitung['mati'] = $tot;
+            }
+            $statistik = $statHitung;
+
+            // 2. Saring daftar mutasi pada tabel sesuai tahun & filter aktif
+            $builder = $dbMutasi->table('mutasi_penduduk m')->select('m.*');
+
+            $punyaNikLangsung   = in_array('nik', $kolomMutasi, true);
+            $punyaNamaLangsung  = in_array('nama_lengkap', $kolomMutasi, true);
+            $punyaJkLangsung    = in_array('jenis_kelamin', $kolomMutasi, true);
+            $punyaKkLangsung    = in_array('nomor_kk', $kolomMutasi, true);
+            $punyaDusunLangsung = in_array('nama_dusun', $kolomMutasi, true);
+
+            $fkPenduduk = in_array('id_penduduk', $kolomMutasi, true) ? 'id_penduduk'
+                : (in_array('penduduk_id', $kolomMutasi, true) ? 'penduduk_id' : null);
+            $fkKeluarga = in_array('id_keluarga', $kolomMutasi, true) ? 'id_keluarga'
+                : (in_array('keluarga_id', $kolomMutasi, true) ? 'keluarga_id' : null);
+            $fkDusun = in_array('id_dusun', $kolomMutasi, true) ? 'id_dusun'
+                : (in_array('dusun_id', $kolomMutasi, true) ? 'dusun_id' : null);
+
+            if ($fkPenduduk !== null && $dbMutasi->tableExists('penduduk')) {
+                $builder->join('penduduk p', 'p.id = m.' . $fkPenduduk, 'left');
+                if (! $punyaNikLangsung) $builder->select('p.nik AS nik');
+                if (! $punyaNamaLangsung) $builder->select('p.nama_lengkap AS nama_lengkap');
+                if (! $punyaJkLangsung) $builder->select('p.jenis_kelamin AS jenis_kelamin');
+                if ($fkKeluarga === null) $fkKeluarga = 'p.id_keluarga';
+                if ($fkDusun === null) $fkDusun = 'p.id_dusun';
+            }
+
+            if (! $punyaKkLangsung && $fkKeluarga !== null && $dbMutasi->tableExists('keluarga')) {
+                $kolomJoinKk = str_contains($fkKeluarga, '.') ? $fkKeluarga : ('m.' . $fkKeluarga);
+                $builder->join('keluarga k', 'k.id = ' . $kolomJoinKk, 'left')
+                    ->select('k.nomor_kk AS nomor_kk');
+            }
+
+            $tabelDusunRef = $dbMutasi->tableExists('wilayah_dusun') ? 'wilayah_dusun'
+                : ($dbMutasi->tableExists('dusun') ? 'dusun' : null);
+            if (! $punyaDusunLangsung && $fkDusun !== null && $tabelDusunRef !== null) {
+                $kolomJoinDusun = str_contains($fkDusun, '.') ? $fkDusun : ('m.' . $fkDusun);
+                $builder->join($tabelDusunRef . ' d', 'd.id = ' . $kolomJoinDusun, 'left')
+                    ->select('d.nama_dusun AS nama_dusun');
+            }
+
+            if ($filterTahun !== '') {
+                $builder->where('YEAR(m.tanggal_mutasi)', (int) $filterTahun);
+            }
+
+            if ($dusunAktif !== '' && $fkDusun !== null) {
+                $kolomWhereDusun = str_contains($fkDusun, '.') ? $fkDusun : ('m.' . $fkDusun);
+                $builder->where($kolomWhereDusun, (int) $dusunAktif);
+            }
+
+            if ($filterJenis !== '') {
+                $builder->where('UPPER(m.jenis_mutasi)', strtoupper($filterJenis));
+            }
+
+            if ($filterTglDari !== '') {
+                $builder->where('m.tanggal_mutasi >=', $filterTglDari);
+            }
+
+            if ($filterTglSampai !== '') {
+                $builder->where('m.tanggal_mutasi <=', $filterTglSampai);
+            }
+
+            if ($filterQ !== '') {
+                $builder->groupStart();
+                if ($punyaNikLangsung) {
+                    $builder->like('m.nik', $filterQ);
+                } elseif ($fkPenduduk !== null) {
+                    $builder->like('p.nik', $filterQ);
+                }
+                if ($punyaNamaLangsung) {
+                    $builder->orLike('m.nama_lengkap', $filterQ);
+                } elseif ($fkPenduduk !== null) {
+                    $builder->orLike('p.nama_lengkap', $filterQ);
+                }
+                if ($punyaKkLangsung) {
+                    $builder->orLike('m.nomor_kk', $filterQ);
+                } elseif (! $punyaKkLangsung && $fkKeluarga !== null) {
+                    $builder->orLike('k.nomor_kk', $filterQ);
+                }
+                if (in_array('nomor_surat', $kolomMutasi, true)) {
+                    $builder->orLike('m.nomor_surat', $filterQ);
+                }
+                if (in_array('daerah_asal_tujuan', $kolomMutasi, true)) {
+                    $builder->orLike('m.daerah_asal_tujuan', $filterQ);
+                }
+                $builder->groupEnd();
+            }
+
+            $totalData    = (int) $builder->countAllResults(false);
+            $totalHalaman = max(1, (int) ceil($totalData / $perPageAktif));
+            $halamanAktif = min(max(1, (int) ($req->getGet('page_mutasi') ?? 1)), $totalHalaman);
+            $offsetMutasi = ($halamanAktif - 1) * $perPageAktif;
+
+            $daftarMutasi = $builder
+                ->orderBy('m.tanggal_mutasi', 'DESC')
+                ->orderBy('m.id', 'DESC')
+                ->limit($perPageAktif, $offsetMutasi)
+                ->get()
+                ->getResultArray();
+        }
+    } catch (\Throwable $e) {
+        // Pertahankan $daftarMutasi dan $statistik bawaan controller jika terjadi kendala query
+    }
+}
+
 $mulaiDari    = $totalData > 0 ? (($halamanAktif - 1) * $perPageAktif) + 1 : 0;
 $sampaiDengan = min($halamanAktif * $perPageAktif, $totalData);
-
-$filterQ         = (string) ($filter['q'] ?? '');
-$filterDusun     = (string) ($filter['dusun'] ?? '');
-$filterJenis     = (string) ($filter['jenis_mutasi'] ?? '');
-$filterTglDari   = (string) ($filter['tgl_dari'] ?? '');
-$filterTglSampai = (string) ($filter['tgl_sampai'] ?? '');
 
 $jumlahFilterAktif = 0;
 if ($filterQ !== '') $jumlahFilterAktif++;
 if (empty($terkunciDusun) && $filterDusun !== '') $jumlahFilterAktif++;
 if ($filterJenis !== '') $jumlahFilterAktif++;
 if ($filterTglDari !== '' || $filterTglSampai !== '') $jumlahFilterAktif++;
+if ($adaInputTahunGet && $filterTahun !== (string) $tahunTerbaru) $jumlahFilterAktif++;
 
 $parameterFilter = array_filter([
+    'tahun'        => $filterTahun !== '' ? $filterTahun : ($adaInputTahunGet ? 'semua' : ''),
     'q'            => $filterQ,
     'dusun'        => $filterDusun,
     'jenis_mutasi' => $filterJenis,
@@ -45,39 +252,40 @@ $buatUrlHalamanMutasi = static function (int $halaman, ?int $limitBaru = null) u
     return site_url('admin/kependudukan/mutasi') . '?' . http_build_query($params);
 };
 
-$tahunStat = esc($statistik['tahun'] ?? date('Y'));
+$tahunStatNilai = (string) ($statistik['tahun'] ?? ($filterTahun !== '' ? $filterTahun : $tahunTerbaru));
+$labelTahunStat = $tahunStatNilai === 'Semua Tahun' ? '(Semua Tahun)' : 'Tahun ' . esc($tahunStatNilai);
 ?>
 
-<!-- Ringkasan Statistik Peristiwa Mutasi Tahun Berjalan -->
-<div class="grid-4" style="margin-bottom: 20px;">
+<!-- Ringkasan Statistik Peristiwa Mutasi Tahun Terpilih -->
+<div id="statistikMutasi" class="grid-4" style="margin-bottom: 20px;">
     <div class="kartu-stat">
         <div>
-            <div class="kartu-stat-nilai"><?= number_format((int) ($statistik['lahir'] ?? 0), 0, ',', '.') ?></div>
-            <div class="kartu-stat-label">Kelahiran Tahun <?= $tahunStat ?></div>
+            <div id="statNilaiLahir" class="kartu-stat-nilai"><?= number_format((int) ($statistik['lahir'] ?? 0), 0, ',', '.') ?></div>
+            <div id="statLabelLahir" class="kartu-stat-label">Kelahiran <?= $labelTahunStat ?></div>
         </div>
         <div class="kartu-stat-ikon"><span data-ikon="akun-warga"></span></div>
     </div>
 
     <div class="kartu-stat">
         <div>
-            <div class="kartu-stat-nilai"><?= number_format((int) ($statistik['datang'] ?? 0), 0, ',', '.') ?></div>
-            <div class="kartu-stat-label">Penduduk Datang <?= $tahunStat ?></div>
+            <div id="statNilaiDatang" class="kartu-stat-nilai"><?= number_format((int) ($statistik['datang'] ?? 0), 0, ',', '.') ?></div>
+            <div id="statLabelDatang" class="kartu-stat-label">Penduduk Datang <?= $labelTahunStat ?></div>
         </div>
         <div class="kartu-stat-ikon"><span data-ikon="penduduk"></span></div>
     </div>
 
     <div class="kartu-stat">
         <div>
-            <div class="kartu-stat-nilai"><?= number_format((int) ($statistik['pindah'] ?? 0), 0, ',', '.') ?></div>
-            <div class="kartu-stat-label">Penduduk Pindah <?= $tahunStat ?></div>
+            <div id="statNilaiPindah" class="kartu-stat-nilai"><?= number_format((int) ($statistik['pindah'] ?? 0), 0, ',', '.') ?></div>
+            <div id="statLabelPindah" class="kartu-stat-label">Penduduk Pindah <?= $labelTahunStat ?></div>
         </div>
         <div class="kartu-stat-ikon"><span data-ikon="peringatan"></span></div>
     </div>
 
     <div class="kartu-stat">
         <div>
-            <div class="kartu-stat-nilai"><?= number_format((int) ($statistik['mati'] ?? 0), 0, ',', '.') ?></div>
-            <div class="kartu-stat-label">Meninggal Dunia <?= $tahunStat ?></div>
+            <div id="statNilaiMati" class="kartu-stat-nilai"><?= number_format((int) ($statistik['mati'] ?? 0), 0, ',', '.') ?></div>
+            <div id="statLabelMati" class="kartu-stat-label">Meninggal Dunia <?= $labelTahunStat ?></div>
         </div>
         <div class="kartu-stat-ikon"><span data-ikon="tutup"></span></div>
     </div>
@@ -89,10 +297,36 @@ $tahunStat = esc($statistik['tahun'] ?? date('Y'));
             <div class="kartu-judul">Buku Mutasi Penduduk</div>
             <div class="kartu-sub">Pencatatan peristiwa kelahiran, kedatangan, kepindahan, dan kematian yang tersinkronisasi dengan Buku Induk Penduduk</div>
         </div>
-        <div class="grup-tombol">
+        <div class="grup-tombol" style="align-items: center;">
+            <!-- Pemilih Cepat Tahun (Tahun Terbaru & Tahun yang Ada Datanya) -->
+            <div style="display: inline-flex; align-items: center; gap: 6px; background: #f8fafc; border: 1px solid var(--warna-batas); border-radius: 8px; padding: 3px 8px;">
+                <label for="selectTahunMutasi" style="font-size: 12px; font-weight: 700; color: var(--warna-teks-sekunder); white-space: nowrap; margin: 0;">
+                    Tahun:
+                </label>
+                <select
+                    id="selectTahunMutasi"
+                    class="form-kontrol"
+                    style="min-height: 28px; height: 28px; padding: 2px 8px; font-size: 12.5px; font-weight: 700; border: none; background: transparent; width: auto;"
+                >
+                    <?php foreach ($daftarTahun as $th) : ?>
+                        <?php
+                        $jmlTh = $jumlahPerTahun[$th] ?? null;
+                        $ketTh = $th === $tahunTerbaru ? 'Terbaru' : '';
+                        if ($jmlTh !== null && $jmlTh > 0) {
+                            $ketTh .= ($ketTh !== '' ? ' · ' : '') . number_format($jmlTh, 0, ',', '.') . ' data';
+                        }
+                        ?>
+                        <option value="<?= $th ?>" <?= (string) $th === $filterTahun ? 'selected' : '' ?>>
+                            <?= $th ?><?= $ketTh !== '' ? ' (' . $ketTh . ')' : '' ?>
+                        </option>
+                    <?php endforeach; ?>
+                    <option value="semua" <?= $filterTahun === '' ? 'selected' : '' ?>>Semua Tahun</option>
+                </select>
+            </div>
+
             <a id="btnExportExcelMutasi" href="<?= esc($urlEksporExcel) ?>" class="tombol tombol-garis tombol-kecil">
                 <span data-ikon="surat" class="ikon-kecil"></span>
-                <span id="teksExportExcelMutasi"><?= $jumlahFilterAktif > 0 ? 'Export Excel (Hasil Filter)' : 'Export Excel (Semua Data)' ?></span>
+                <span id="teksExportExcelMutasi"><?= $jumlahFilterAktif > 0 ? 'Export Excel (Hasil Filter)' : 'Export Excel (' . ($filterTahun !== '' ? 'Tahun ' . esc($filterTahun) : 'Semua Data') . ')' ?></span>
             </a>
             <a id="btnCetakMutasi" href="<?= esc($urlCetakMutasi) ?>" target="_blank" class="tombol tombol-garis tombol-kecil">
                 <span data-ikon="cetak" class="ikon-kecil"></span>
@@ -198,6 +432,19 @@ $tahunStat = esc($statistik['tahun'] ?? date('Y'));
 
             <div class="grid-3" style="margin-bottom: 14px;">
                 <div>
+                    <label class="form-label" for="selectTahunPanelMutasi" style="font-size: 12px;">Tahun Peristiwa</label>
+                    <select id="selectTahunPanelMutasi" name="tahun" class="form-kontrol">
+                        <?php foreach ($daftarTahun as $th) : ?>
+                            <?php $jmlTh = $jumlahPerTahun[$th] ?? null; ?>
+                            <option value="<?= $th ?>" <?= (string) $th === $filterTahun ? 'selected' : '' ?>>
+                                Tahun <?= $th ?><?= $th === $tahunTerbaru ? ' (Terbaru)' : '' ?><?= ($jmlTh !== null && $jmlTh > 0) ? ' - ' . number_format($jmlTh, 0, ',', '.') . ' data' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                        <option value="semua" <?= $filterTahun === '' ? 'selected' : '' ?>>Semua Tahun</option>
+                    </select>
+                </div>
+
+                <div>
                     <label class="form-label" style="font-size: 12px;">Tanggal Peristiwa Dari</label>
                     <input type="date" name="tgl_dari" class="form-kontrol" value="<?= esc($filterTglDari) ?>">
                 </div>
@@ -206,11 +453,11 @@ $tahunStat = esc($statistik['tahun'] ?? date('Y'));
                     <label class="form-label" style="font-size: 12px;">Tanggal Peristiwa Sampai</label>
                     <input type="date" name="tgl_sampai" class="form-kontrol" value="<?= esc($filterTglSampai) ?>">
                 </div>
+            </div>
 
-                <div style="display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px;">
-                    <a href="<?= site_url('admin/kependudukan/mutasi') ?>" class="tombol tombol-garis tombol-kecil">Reset Filter</a>
-                    <button type="submit" class="tombol tombol-utama tombol-kecil">Terapkan Filter</button>
-                </div>
+            <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                <a href="<?= site_url('admin/kependudukan/mutasi') ?>" class="tombol tombol-garis tombol-kecil">Reset Filter</a>
+                <button type="submit" class="tombol tombol-utama tombol-kecil">Terapkan Filter</button>
             </div>
         </form>
     </div>
@@ -218,7 +465,7 @@ $tahunStat = esc($statistik['tahun'] ?? date('Y'));
     <!-- Kontrol Jumlah Baris Per Halaman -->
     <div class="flex-antara" style="margin-bottom: 12px;">
         <div id="infoJumlahMutasi" style="font-size: 13px; color: var(--warna-redup);">
-            Menampilkan <strong><?= number_format($mulaiDari, 0, ',', '.') ?></strong> - <strong><?= number_format($sampaiDengan, 0, ',', '.') ?></strong> dari <strong><?= number_format($totalData, 0, ',', '.') ?></strong> catatan mutasi
+            Menampilkan <strong><?= number_format($mulaiDari, 0, ',', '.') ?></strong> - <strong><?= number_format($sampaiDengan, 0, ',', '.') ?></strong> dari <strong><?= number_format($totalData, 0, ',', '.') ?></strong> catatan mutasi<?= $filterTahun !== '' ? ' (Tahun <strong>' . esc($filterTahun) . '</strong>)' : '' ?>
         </div>
         <div id="kontrolLimitMutasi" style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: 13px; color: var(--warna-teks-sekunder);">Tampilkan:</span>
@@ -363,12 +610,48 @@ $tahunStat = esc($statistik['tahun'] ?? date('Y'));
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const headerFilter   = document.getElementById('headerToggleFilterMutasi');
-    const panelFilter    = document.getElementById('isiPanelFilterMutasi');
-    const labelToggle    = document.getElementById('labelToggleFilterMutasi');
-    const ikonToggle     = document.getElementById('ikonToggleFilterMutasi');
-    const inputCariLive  = document.getElementById('inputCariLiveMutasi');
-    const statusCariLive = document.getElementById('statusCariLiveMutasi');
+    const headerFilter     = document.getElementById('headerToggleFilterMutasi');
+    const panelFilter      = document.getElementById('isiPanelFilterMutasi');
+    const labelToggle      = document.getElementById('labelToggleFilterMutasi');
+    const ikonToggle       = document.getElementById('ikonToggleFilterMutasi');
+    const inputCariLive    = document.getElementById('inputCariLiveMutasi');
+    const statusCariLive   = document.getElementById('statusCariLiveMutasi');
+    const selectTahunAtas  = document.getElementById('selectTahunMutasi');
+    const selectTahunPanel = document.getElementById('selectTahunPanelMutasi');
+
+    // Simpan cache SVG dari seluruh [data-ikon] yang sudah dirender layout agar tidak pernah hilang saat AJAX
+    const cacheIkonSvg = {
+        'centang': '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+        'panah-kiri': '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
+        'panah-kanan': '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>'
+    };
+
+    function rekamCacheIkon() {
+        document.querySelectorAll('[data-ikon]').forEach(function (el) {
+            const nama = el.getAttribute('data-ikon');
+            if (nama && el.innerHTML.trim() !== '') {
+                cacheIkonSvg[nama] = el.innerHTML;
+            }
+        });
+    }
+
+    function pulihkanIkonDalam(kontainer) {
+        if (!kontainer) return;
+        if (typeof window.renderIkon === 'function') {
+            window.renderIkon(kontainer);
+        } else if (typeof window.initIkon === 'function') {
+            window.initIkon(kontainer);
+        }
+        kontainer.querySelectorAll('[data-ikon]').forEach(function (el) {
+            const nama = el.getAttribute('data-ikon');
+            if (nama && el.innerHTML.trim() === '' && cacheIkonSvg[nama]) {
+                el.innerHTML = cacheIkonSvg[nama];
+            }
+        });
+    }
+
+    rekamCacheIkon();
+    setTimeout(rekamCacheIkon, 50);
 
     if (!headerFilter || !panelFilter) return;
 
@@ -390,11 +673,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Pencarian Langsung
+    // Pencarian Langsung & Perubahan Tahun Otomatis
     let timerCari       = null;
     let pengontrolFetch = null;
 
     function jalankanPencarianLangsung() {
+        rekamCacheIkon();
+
         if (pengontrolFetch) {
             pengontrolFetch.abort();
         }
@@ -411,7 +696,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         const urlTujuan = panelFilter.getAttribute('action') + (params.toString() !== '' ? '?' + params.toString() : '');
-        if (statusCariLive) statusCariLive.textContent = 'Mencari...';
+        if (statusCariLive) statusCariLive.textContent = 'Memuat...';
 
         fetch(urlTujuan, {
             signal: pengontrolFetch.signal,
@@ -422,11 +707,26 @@ document.addEventListener('DOMContentLoaded', function () {
             const parser = new DOMParser();
             const doc    = parser.parseFromString(html, 'text/html');
 
+            // Perbarui hanya nilai & label pada 4 kartu statistik agar elemen ikon (.kartu-stat-ikon) tidak tersentuh
+            [
+                'statNilaiLahir', 'statLabelLahir',
+                'statNilaiDatang', 'statLabelDatang',
+                'statNilaiPindah', 'statLabelPindah',
+                'statNilaiMati', 'statLabelMati'
+            ].forEach(function (idStat) {
+                const asalStat   = doc.getElementById(idStat);
+                const targetStat = document.getElementById(idStat);
+                if (asalStat && targetStat) {
+                    targetStat.textContent = asalStat.textContent;
+                }
+            });
+
             ['tbodyMutasi', 'infoJumlahMutasi', 'kontrolLimitMutasi', 'paginasiMutasi'].forEach(function (idEl) {
                 const asal   = doc.getElementById(idEl);
                 const target = document.getElementById(idEl);
                 if (asal && target) {
                     target.innerHTML = asal.innerHTML;
+                    pulihkanIkonDalam(target);
                 }
             });
 
@@ -459,6 +759,18 @@ document.addEventListener('DOMContentLoaded', function () {
             if (err.name !== 'AbortError' && statusCariLive) {
                 statusCariLive.textContent = '';
             }
+        });
+    }
+
+    if (selectTahunAtas && selectTahunPanel) {
+        selectTahunAtas.addEventListener('change', function () {
+            selectTahunPanel.value = this.value;
+            jalankanPencarianLangsung();
+        });
+
+        selectTahunPanel.addEventListener('change', function () {
+            selectTahunAtas.value = this.value;
+            jalankanPencarianLangsung();
         });
     }
 

@@ -101,6 +101,15 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->get('surat/pengaturan', 'Admin\SuratController::pengaturanSurat');
     $routes->post('surat/pengaturan/simpan', 'Admin\SuratController::simpanPengaturanSurat');
 
+    // Modul Buku Administrasi Desa / Gampong (Permendagri No. 47 Tahun 2016)
+    $routes->get('buku-administrasi', 'Admin\BukuAdministrasiController::index');
+    $routes->get('buku-administrasi/buku/(:segment)', 'Admin\BukuAdministrasiController::buku/$1');
+    $routes->post('buku-administrasi/simpan/(:segment)', 'Admin\BukuAdministrasiController::simpan/$1');
+    $routes->post('buku-administrasi/hapus/(:segment)/(:num)', 'Admin\BukuAdministrasiController::hapus/$1/$2');
+    $routes->post('buku-administrasi/sinkron', 'Admin\BukuAdministrasiController::sinkronManual');
+    $routes->get('buku-administrasi/cetak/(:segment)', 'Admin\BukuAdministrasiController::cetak/$1');
+    $routes->get('buku-administrasi/ekspor-excel/(:segment)', 'Admin\BukuAdministrasiController::eksporExcel/$1');
+
     // Manajemen Perangkat Gampong & Struktur Organisasi
     $routes->get('perangkat', 'Admin\PerangkatController::index');
     $routes->post('perangkat/simpan', 'Admin\PerangkatController::simpan');
@@ -121,6 +130,20 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->post('akun-warga/toggle-status/(:num)', 'Admin\AkunWargaController::toggleStatus/$1');
     $routes->post('akun-warga/hapus/(:num)', 'Admin\AkunWargaController::hapus/$1');
     $routes->get('akun-warga/cari-warga', 'Admin\AkunWargaController::cariWarga');
+
+// Pengaturan Akun Mandiri (Profil, Foto Profil, & Ubah Sandi Perangkat Login)
+    $routes->get('profil-akun', 'Admin\ProfilAkunController::index');
+    $routes->get('profil-akun/foto/(:segment)', 'Admin\ProfilAkunController::foto/$1');
+    $routes->post('profil-akun/simpan-profil', 'Admin\ProfilAkunController::simpanProfil');
+    $routes->post('profil-akun/simpan-foto', 'Admin\ProfilAkunController::simpanFoto');
+    $routes->post('profil-akun/hapus-foto', 'Admin\ProfilAkunController::hapusFoto');
+    $routes->post('profil-akun/simpan-sandi', 'Admin\ProfilAkunController::simpanSandi');
+
+    // Manajemen Akun Super Admin
+    $routes->get('super-admin', 'Admin\SuperAdminController::index');
+    $routes->post('super-admin/simpan', 'Admin\SuperAdminController::simpan');
+    $routes->post('super-admin/toggle-status/(:num)', 'Admin\SuperAdminController::toggleStatus/$1');
+    $routes->post('super-admin/hapus/(:num)', 'Admin\SuperAdminController::hapus/$1');
 });
 
 // =========================================================================

@@ -28,6 +28,31 @@ $inisialLogin    = strtoupper(
     substr($bagianNamaLogin[0] ?? 'P', 0, 1)
     . (isset($bagianNamaLogin[1]) ? substr($bagianNamaLogin[1], 0, 1) : substr($bagianNamaLogin[0] ?? 'R', 1, 1))
 );
+
+$fotoProfilLogin = trim((string) ($admin['foto_profil'] ?? ''));
+if ($fotoProfilLogin === '' && ! empty($admin['id'])) {
+    try {
+        $dbLayout = \Config\Database::connect();
+        if ($dbLayout->tableExists('akun_perangkat')) {
+            $kolomAkunLayout = $dbLayout->getFieldNames('akun_perangkat');
+            if (in_array('foto_profil', $kolomAkunLayout, true)) {
+                $barisFotoLayout = $dbLayout->table('akun_perangkat')
+                    ->select('foto_profil')
+                    ->where('id', (int) $admin['id'])
+                    ->get()
+                    ->getRowArray();
+                $fotoProfilLogin = trim((string) ($barisFotoLayout['foto_profil'] ?? ''));
+            }
+        }
+    } catch (\Throwable $e) {
+        $fotoProfilLogin = '';
+    }
+}
+
+$namaFileFotoLogin    = basename($fotoProfilLogin);
+$adaFotoLogin         = $namaFileFotoLogin !== '' && is_file(FCPATH . 'uploads/profil/' . $namaFileFotoLogin);
+$urlFotoLogin         = $adaFotoLogin ? site_url('admin/profil-akun/foto/' . $namaFileFotoLogin) : '';
+$urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFotoLogin) : '';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -38,6 +63,79 @@ $inisialLogin    = strtoupper(
     <title><?= esc($judul_halaman ?? 'Administrasi') ?> - <?= esc($sebutanDesa . ' ' . $namaDesa) ?></title>
     <link rel="stylesheet" href="<?= base_url('assets/css/app.css?v=' . $versiCss) ?>">
     <style>
+        .panel-utama {
+            display: flex;
+            flex-direction: column;
+        }
+        .panel-konten {
+            flex: 1 0 auto;
+        }
+
+        /* Pengaman Modal Global agar tidak bocor/tampil terbuka di bawah footer */
+        .modal-latar,
+        .modal-backdrop,
+        .modal-overlay,
+        .modal-pembungkus,
+        .modal-wrapper,
+        .modal-container,
+        .panel-utama > footer.panel-footer ~ * {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9980;
+            background: rgba(15, 23, 42, 0.52);
+            backdrop-filter: blur(2px);
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow-y: auto;
+        }
+        .modal-latar.terbuka,
+        .modal-latar.aktif,
+        .modal-latar.open,
+        .modal-latar.show,
+        .modal-backdrop.terbuka,
+        .modal-backdrop.aktif,
+        .modal-backdrop.open,
+        .modal-backdrop.show,
+        .modal-overlay.terbuka,
+        .modal-overlay.aktif,
+        .modal-overlay.open,
+        .modal-overlay.show,
+        .modal-pembungkus.terbuka,
+        .modal-pembungkus.aktif,
+        .modal-pembungkus.open,
+        .modal-pembungkus.show,
+        .modal-wrapper.terbuka,
+        .modal-wrapper.aktif,
+        .modal-wrapper.open,
+        .modal-wrapper.show,
+        .modal-container.terbuka,
+        .modal-container.aktif,
+        .modal-container.open,
+        .modal-container.show,
+        .panel-utama > footer.panel-footer ~ .terbuka,
+        .panel-utama > footer.panel-footer ~ .aktif,
+        .panel-utama > footer.panel-footer ~ .open,
+        .panel-utama > footer.panel-footer ~ .show {
+            display: flex;
+        }
+        .modal-kotak,
+        .modal-kartu,
+        .modal-box,
+        .modal-dialog,
+        .modal-content {
+            width: 100%;
+            max-width: 540px;
+            max-height: calc(100vh - 32px);
+            overflow-y: auto;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            box-shadow: 0 20px 38px -10px rgba(15, 23, 42, 0.28);
+            margin: auto;
+        }
+
         @media (max-width: 992px) {
             html,
             body {
@@ -122,6 +220,13 @@ $inisialLogin    = strtoupper(
             justify-content: center;
             flex-shrink: 0;
             letter-spacing: 0.03em;
+            overflow: hidden;
+        }
+        .profil-avatar-bulat img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
         }
         .profil-dropdown-panah {
             color: #64748b;
@@ -297,7 +402,7 @@ $inisialLogin    = strtoupper(
                     </div>
                 <?php endif; ?>
                 <?php if (punya_akses('buku_administrasi', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Buku Administrasi <?= esc($sebutanDesa) ?> sesuai standar Permendagri (Buku Peraturan, Keputusan, Inventaris, Aparat, Tanah Kas, Agenda, Ekspedisi, dan Buku Induk Penduduk) akan dibangun pada tahap berikutnya." class="sidebar-link">
+                    <a href="<?= site_url('admin/buku-administrasi') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/buku-administrasi') ? 'aktif' : '' ?>">
                         <span data-ikon="buku"></span>
                         <span>Buku Administrasi <?= esc($sebutanDesa) ?></span>
                     </a>
@@ -444,7 +549,7 @@ $inisialLogin    = strtoupper(
                 <?php endif; ?>
 
                 <?php if ($isSuperAdmin) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Akun Super Admin untuk pengelolaan kredensial pengelola tertinggi sistem akan dibangun pada tahap pengaturan sistem." class="sidebar-link">
+                    <a href="<?= site_url('admin/super-admin') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/super-admin') ? 'aktif' : '' ?>">
                         <span data-ikon="super-admin"></span>
                         <span>Akun Super Admin</span>
                     </a>
@@ -495,7 +600,17 @@ $inisialLogin    = strtoupper(
                             <div class="profil-ringkas-nama"><?= esc($admin['nama_lengkap'] ?? '') ?></div>
                             <div class="profil-ringkas-peran"><?= esc($admin['jabatan'] ?? '') ?></div>
                         </div>
-                        <span class="profil-avatar-bulat" aria-hidden="true"><?= esc($inisialLogin) ?></span>
+                        <span class="profil-avatar-bulat" aria-hidden="true">
+                            <?php if ($adaFotoLogin) : ?>
+                                <img
+                                    src="<?= esc($urlFotoLogin) ?>"
+                                    onerror="if (this.dataset.fb !== '1') { this.dataset.fb = '1'; this.src = '<?= esc($urlFotoLoginFallback, 'js') ?>'; }"
+                                    alt="Foto Profil"
+                                >
+                            <?php else : ?>
+                                <?= esc($inisialLogin) ?>
+                            <?php endif; ?>
+                        </span>
                         <span data-ikon="chevron-bawah" class="ikon-kecil profil-dropdown-panah"></span>
                     </button>
 
@@ -508,7 +623,7 @@ $inisialLogin    = strtoupper(
                             </span>
                         </div>
 
-                        <a href="#" data-tahap-berikutnya="Halaman Pengaturan Akun untuk memperbarui profil, username, dan kata sandi akun yang sedang login akan dibangun pada tahap manajemen akun." class="profil-dropdown-item" role="menuitem">
+                        <a href="<?= site_url('admin/profil-akun') ?>" class="profil-dropdown-item" role="menuitem">
                             <span data-ikon="pengaturan" class="ikon-kecil"></span>
                             <span>Pengaturan Akun</span>
                         </a>
@@ -865,6 +980,16 @@ $inisialLogin    = strtoupper(
         });
     }
 
+    function bersihkanModalSisaLuarKonten() {
+        document.querySelectorAll(
+            'body > #modalCropFoto, body > .modal-latar, body > .modal-backdrop, body > .modal-overlay, body > .modal-pembungkus, .panel-utama > footer.panel-footer ~ *'
+        ).forEach(function (elModal) {
+            if (elModal.id !== 'admModalKonfirmasi' && elModal.id !== 'admToastContainer' && elModal.id !== 'toolbarContainer') {
+                elModal.remove();
+            }
+        });
+    }
+
     function mulaiProgres() {
         if (!progressBar) return;
         progressBar.style.opacity = '1';
@@ -1075,6 +1200,8 @@ $inisialLogin    = strtoupper(
             if (judulTopbar && judulBaru) {
                 judulTopbar.textContent = judulBaru.textContent;
             }
+
+            bersihkanModalSisaLuarKonten();
 
             panelKonten.innerHTML = kontenBaru.innerHTML;
             panelKonten.classList.remove('sedang-memuat');
@@ -1556,22 +1683,30 @@ foreach ($petaFlash as $kunciFlash => $jenisToast) {
         utama: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/></svg>'
     };
 
-    function deteksiKonfigurasi(el, pesanMentah) {
+    function deteksiKonfigurasi(el, pesanMentah, submitter) {
         const pesanBersih  = decodeEscapeTeks(pesanMentah);
-        const judulAttr    = decodeEscapeTeks(el.getAttribute('data-konfirmasi-judul') || '');
+        const judulAttr    = decodeEscapeTeks(
+            el.getAttribute('data-konfirmasi-judul') ||
+            el.getAttribute('data-judul') ||
+            ''
+        );
         const detailAttr   = decodeEscapeTeks(el.getAttribute('data-konfirmasi-detail') || '');
         const tombolAttr   = decodeEscapeTeks(el.getAttribute('data-konfirmasi-tombol') || '');
+
+        const teksPemicu   = submitter
+            ? (submitter.textContent || submitter.value || '')
+            : (el.tagName !== 'FORM' ? (el.textContent || '') : '');
 
         const teksGabungan = (
             (el.getAttribute('data-konfirmasi-jenis') || '') + ' ' +
             judulAttr + ' ' +
             pesanBersih + ' ' +
-            (el.textContent || '')
+            teksPemicu
         ).toLowerCase();
 
         let jenis = el.getAttribute('data-konfirmasi-jenis');
         if (!['bahaya', 'peringatan', 'utama'].includes(jenis)) {
-            if (/\b(hapus|delete|permanen|buang|musnah|reset)\b/.test(teksGabungan)) {
+            if (el.hasAttribute('data-bahaya') || /\b(hapus|delete|permanen|buang|musnah|reset)\b/.test(teksGabungan)) {
                 jenis = 'bahaya';
             } else if (/\b(batal|batalkan|nonaktif|blokir|tolak|cabut|arsip)\b/.test(teksGabungan)) {
                 jenis = 'peringatan';
@@ -1589,7 +1724,7 @@ foreach ($petaFlash as $kunciFlash => $jenisToast) {
             } else if (jenis === 'peringatan') {
                 judul = 'Konfirmasi Perubahan Status';
             } else {
-                judul = 'Konfirmasi Tindakan';
+                judul = 'Konfirmasi Simpan Data';
             }
         }
 
@@ -1602,7 +1737,7 @@ foreach ($petaFlash as $kunciFlash => $jenisToast) {
             } else if (jenis === 'peringatan') {
                 labelTombol = 'Ya, Lanjutkan';
             } else {
-                labelTombol = 'Ya, Proses';
+                labelTombol = 'Ya, Simpan';
             }
         }
 
@@ -1729,7 +1864,7 @@ foreach ($petaFlash as $kunciFlash => $jenisToast) {
         e.preventDefault();
         e.stopImmediatePropagation();
 
-        const konfig = deteksiKonfigurasi(pemicu, pemicu.getAttribute('data-konfirmasi'));
+        const konfig = deteksiKonfigurasi(pemicu, pemicu.getAttribute('data-konfirmasi'), submitter);
         bukaDialog(konfig, function () {
             if (submitter && submitter.name) {
                 const hidden = document.createElement('input');
