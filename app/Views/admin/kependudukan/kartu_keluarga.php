@@ -9,23 +9,24 @@ $pilihanPerPage = $pilihanLimit ?? [10, 30, 100, 500];
 $halamanAktif = isset($pager) ? max(1, (int) $pager->getCurrentPage('kk')) : 1;
 $totalHalaman = isset($pager) ? max(1, (int) $pager->getPageCount('kk')) : 1;
 $totalData    = isset($pager) ? (int) $pager->getTotal('kk') : count($daftarKk);
-$mulaiDari    = $totalData > 0 ? (($halamanAktif - 1) *$perPageAktif) + 1 : 0;
-$sampaiDengan = min($halamanAktif * $perPageAktif,$totalData);
+$mulaiDari    = $totalData > 0 ? (($halamanAktif - 1) * $perPageAktif) + 1 : 0;
+$sampaiDengan = min($halamanAktif * $perPageAktif, $totalData);
 
-$filterQ          = (string) ($kataKunci ?? ($filter['q'] ?? ''));$filterDusunVal   = (string) ($filterDusun ?? ($filter['dusun'] ?? ''));
-$filterStatusKk   = (string) ($filter['status_kk'] ?? '');
+$filterQ           = (string) ($kataKunci ?? ($filter['q'] ?? ''));
+$filterDusunVal    = (string) ($filterDusun ?? ($filter['dusun'] ?? ''));
+$filterStatusKk    = (string) ($filter['status_kk'] ?? '');
 $filterKelengkapan = (string) ($filter['kelengkapan_kepala'] ?? '');
-$filterUrutkan    = (string) ($filter['urutkan'] ?? '');
-$filterAnggotaMin = (string) ($filter['anggota_min'] ?? '');
-$filterAnggotaMax = (string) ($filter['anggota_max'] ?? '');
+$filterUrutkan     = (string) ($filter['urutkan'] ?? '');
+$filterAnggotaMin  = (string) ($filter['anggota_min'] ?? '');
+$filterAnggotaMax  = (string) ($filter['anggota_max'] ?? '');
 
 $jumlahFilterAktif = 0;
-if ($filterQ !== '')$jumlahFilterAktif++;
-if (empty($terkunciDusun) && $filterDusunVal !== '')$jumlahFilterAktif++;
-if ($filterStatusKk !== '')$jumlahFilterAktif++;
-if ($filterKelengkapan !== '')$jumlahFilterAktif++;
-if ($filterUrutkan !== '')$jumlahFilterAktif++;
-if ($filterAnggotaMin !== '' || $filterAnggotaMax !== '')$jumlahFilterAktif++;
+if ($filterQ !== '') $jumlahFilterAktif++;
+if (empty($terkunciDusun) && $filterDusunVal !== '') $jumlahFilterAktif++;
+if ($filterStatusKk !== '') $jumlahFilterAktif++;
+if ($filterKelengkapan !== '') $jumlahFilterAktif++;
+if ($filterUrutkan !== '') $jumlahFilterAktif++;
+if ($filterAnggotaMin !== '' || $filterAnggotaMax !== '') $jumlahFilterAktif++;
 
 $parameterFilter = array_filter([
     'q'                  => $filterQ,
@@ -35,12 +36,13 @@ $parameterFilter = array_filter([
     'urutkan'            => $filterUrutkan,
     'anggota_min'        => $filterAnggotaMin,
     'anggota_max'        => $filterAnggotaMax,
-], static fn ($v) => $v !== '' &&$v !== null);
+], static fn ($v) => $v !== '' && $v !== null);
 
 $queryEkspor    = http_build_query($parameterFilter);
-$urlEksporExcel = site_url('admin/kependudukan/kk/ekspor-excel') . ($queryEkspor !== '' ? '?' . $queryEkspor : '');$urlCetakKk     = site_url('admin/kependudukan/kk/cetak') . ($queryEkspor !== '' ? '?' .$queryEkspor : '');
+$urlEksporExcel = site_url('admin/kependudukan/kk/ekspor-excel') . ($queryEkspor !== '' ? '?' . $queryEkspor : '');
+$urlCetakKk     = site_url('admin/kependudukan/kk/cetak') . ($queryEkspor !== '' ? '?' . $queryEkspor : '');
 
-$buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use ($parameterFilter,$perPageAktif): string {
+$buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use ($parameterFilter, $perPageAktif): string {
     $params = array_merge($parameterFilter, [
         'per_page' => $limitBaru ?? $perPageAktif,
         'page_kk'  => $halaman,
@@ -143,7 +145,7 @@ $buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use (
                     style="min-height: 30px; padding: 4px 10px; font-size: 12px;"
                 >
                     <span id="labelToggleFilterKk">Buka Filter</span>
-                    <span id="ikonToggleFilterKk" data-ikon="chevron-bawah" class="ikon-kecil" style="transition: transform 0.2s ease;"></span>
+                    <span id="ikonToggleFilterKk" data-ikon="chevron-bawah" class="ikon-kecil" style="display: inline-flex; align-items: center; transition: transform 0.2s ease;"></span>
                 </button>
             </div>
         </div>
@@ -181,8 +183,8 @@ $buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use (
                     <label class="form-label" style="font-size: 12px;">Wilayah Dusun</label>
                     <select name="dusun" class="form-kontrol" <?= ! empty($terkunciDusun) ? 'disabled' : '' ?>>
                         <option value="">Semua Wilayah Dusun</option>
-                        <?php foreach ($daftarDusun as$dusun) : ?>
-                            <option value="<?= $dusun['id'] ?>" <?= (int) $filterDusunVal === (int)$dusun['id'] ? 'selected' : '' ?>>
+                        <?php foreach ($daftarDusun as $dusun) : ?>
+                            <option value="<?= $dusun['id'] ?>" <?= (int) $filterDusunVal === (int) $dusun['id'] ? 'selected' : '' ?>>
                                 <?= esc($dusun['nama_dusun']) ?>
                             </option>
                         <?php endforeach; ?>
@@ -244,10 +246,10 @@ $buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use (
         </div>
         <div id="kontrolLimitKk" style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: 13px; color: var(--warna-teks-sekunder);">Tampilkan:</span>
-            <?php foreach ($pilihanPerPage as$jml) : ?>
+            <?php foreach ($pilihanPerPage as $jml) : ?>
                 <a
-                    href="<?= esc($buatUrlHalamanKk(1,$jml)) ?>"
-                    class="tombol tombol-kecil <?= $perPageAktif === (int)$jml ? 'tombol-utama' : 'tombol-garis' ?>"
+                    href="<?= esc($buatUrlHalamanKk(1, $jml)) ?>"
+                    class="tombol tombol-kecil <?= $perPageAktif === (int) $jml ? 'tombol-utama' : 'tombol-garis' ?>"
                     style="min-height: 32px; padding: 4px 10px; font-size: 12.5px;"
                 >
                     <?= $jml ?>
@@ -277,9 +279,9 @@ $buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use (
                         </td>
                     </tr>
                 <?php else : ?>
-                    <?php foreach ($daftarKk as $idx =>$kk) : ?>
+                    <?php foreach ($daftarKk as $idx => $kk) : ?>
                         <tr>
-                            <td><?= $mulaiDari +$idx ?></td>
+                            <td><?= $mulaiDari + $idx ?></td>
                             <td style="font-weight: 700;"><?= esc($kk['nomor_kk']) ?></td>
                             <td>
                                 <div style="font-weight: 600;"><?= esc($kk['kepala_keluarga_nama'] ?: '(Belum Ditentukan)') ?></div>
@@ -337,7 +339,7 @@ $buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use (
                         </button>
                     <?php endif; ?>
 
-                    <?php if ($halamanAktif <$totalHalaman) : ?>
+                    <?php if ($halamanAktif < $totalHalaman) : ?>
                         <a href="<?= esc($buatUrlHalamanKk($halamanAktif + 1)) ?>" class="tombol tombol-utama tombol-kecil">
                             <span>Next</span>
                             <span data-ikon="panah-kanan" class="ikon-kecil"></span>
@@ -356,10 +358,55 @@ $buatUrlHalamanKk = static function (int $halaman, ?int $limitBaru = null) use (
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const fallbackSvgIkon = {
+        'keluarga': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        'penduduk': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+        'peringatan': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        'tutup': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+        'surat': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>',
+        'centang': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+        'cetak': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+        'akun-warga': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+        'sistem': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>',
+        'chevron-bawah': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+        'panah-kiri': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
+        'panah-kanan': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>'
+    };
+
+    function pastikanIkonTampil() {
+        ['renderSemuaIkon', 'renderIkon', 'isiIkon', 'initIkon', 'terapkanIkon', 'muatIkon'].forEach(function (fnName) {
+            if (typeof window[fnName] === 'function') {
+                try {
+                    window[fnName]();
+                } catch (e) {}
+            }
+        });
+
+        document.querySelectorAll('[data-ikon]').forEach(function (el) {
+            const nama = (el.getAttribute('data-ikon') || '').trim();
+            if (!nama) return;
+
+            if (el.tagName.toLowerCase() === 'svg') return;
+
+            if (el.children.length === 0 && el.textContent.trim() === '' && fallbackSvgIkon[nama]) {
+                const ukuran = el.closest('.kartu-stat-ikon') ? '22' : '16';
+                el.innerHTML = fallbackSvgIkon[nama].replace('<svg ', '<svg width="' + ukuran + '" height="' + ukuran + '" ');
+                if (!el.style.display) {
+                    el.style.display = 'inline-flex';
+                    el.style.alignItems = 'center';
+                    el.style.justifyContent = 'center';
+                }
+            }
+        });
+    }
+
+    pastikanIkonTampil();
+    window.addEventListener('load', pastikanIkonTampil);
+    window.addEventListener('pageshow', pastikanIkonTampil);
+
     const headerFilter   = document.getElementById('headerToggleFilterKk');
     const panelFilter    = document.getElementById('isiPanelFilterKk');
     const labelToggle    = document.getElementById('labelToggleFilterKk');
-    const ikonToggle     = document.getElementById('ikonToggleFilterKk');
     const inputCariLive  = document.getElementById('inputCariLiveKk');
     const statusCariLive = document.getElementById('statusCariLiveKk');
 
@@ -372,7 +419,14 @@ document.addEventListener('DOMContentLoaded', function () {
         panelFilter.style.display = akanBuka ? 'block' : 'none';
         headerFilter.setAttribute('aria-expanded', akanBuka ? 'true' : 'false');
         if (labelToggle) labelToggle.textContent = akanBuka ? 'Tutup Filter' : 'Buka Filter';
-        if (ikonToggle) ikonToggle.style.transform = akanBuka ? 'rotate(180deg)' : 'rotate(0deg)';
+
+        const ikonToggle = document.getElementById('ikonToggleFilterKk')
+            || headerFilter.querySelector('[data-ikon="chevron-bawah"]')
+            || headerFilter.querySelector('button svg');
+        if (ikonToggle) {
+            ikonToggle.style.transition = 'transform 0.2s ease';
+            ikonToggle.style.transform  = akanBuka ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
     }
 
     headerFilter.addEventListener('click', ubahStatusFilter);
@@ -453,6 +507,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             window.history.replaceState(null, '', urlTujuan);
+            pastikanIkonTampil();
             if (statusCariLive) statusCariLive.textContent = '';
         })
         .catch(function (err) {
