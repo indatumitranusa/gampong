@@ -326,10 +326,11 @@ $daftarOpsiPeriode = [
 
             <?php foreach (($daftarTabProgram ?? []) as $tp) : ?>
                 <?php
-                $pidTab      = (string) ((int) $tp['id']);
-                $isTabAktif  = ($filterProgram === $pidTab);
-                $konfigTab   = $tp['konfig_periode'] ?? [];
-                $jmlKpmTab   = (int) ($tp['jumlah_penerima'] ?? 0);
+                $pidTab     = (string) ((int) $tp['id']);
+                $isTabAktif = ($filterProgram === $pidTab);
+                $jmlKpmTab  = (int) ($tp['jumlah_penerima'] ?? 0);
+                $kodeTab    = trim((string) ($tp['kode_program'] ?? ''));
+                $labelTab   = $kodeTab !== '' ? $kodeTab : (string) ($tp['nama_program'] ?? '-');
                 ?>
                 <a
                     href="<?= esc($buatUrlTabProgram($pidTab)) ?>"
@@ -337,12 +338,10 @@ $daftarOpsiPeriode = [
                     aria-selected="<?= $isTabAktif ? 'true' : 'false' ?>"
                     class="tab-program-bansos"
                     data-program-id="<?= esc($pidTab) ?>"
+                    title="<?= esc($tp['nama_program'] ?? '') ?>"
                     style="display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 9px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: all 0.15s ease; <?= $isTabAktif ? 'background: #0f766e; color: #ffffff; box-shadow: 0 2px 6px rgba(15,118,110,0.22);' : 'background: #f8fafc; color: #334155; border: 1px solid #e2e8f0;' ?>"
                 >
-                    <span><?= esc($tp['nama_program']) ?></span>
-                    <span style="font-size: 11px; font-weight: 600; <?= $isTabAktif ? 'color: #ccfbf1;' : 'color: #64748b;' ?>">
-                        (<?= esc($konfigTab['nama_jenis'] ?? 'Triwulan') ?>)
-                    </span>
+                    <span><?= esc($labelTab) ?></span>
                     <span style="padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; <?= $isTabAktif ? 'background: rgba(255,255,255,0.22); color: #ffffff;' : 'background: #e2e8f0; color: #475569;' ?>">
                         <?= number_format($jmlKpmTab, 0, ',', '.') ?>
                     </span>
