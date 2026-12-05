@@ -1173,9 +1173,9 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
         <!-- Tombol Aksi Desktop -->
         <div class="pb-nav-actions">
             <?php if ($modulAktif('layanan_mandiri')): ?>
-                <a href="<?= site_url('warga/login') ?>" class="pb-btn pb-btn-sm pb-btn-utama">Portal Warga</a>
+                <a href="<?= site_url('warga/login') ?>" class="pb-btn pb-btn-sm pb-btn-utama">Login Warga</a>
             <?php endif; ?>
-            <a href="<?= site_url('admin/login') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Admin</a>
+            <a href="<?= site_url('admin/login') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Login Admin</a>
         </div>
 
         <!-- Tombol Menu Seluler (Android & iOS) -->
@@ -1256,7 +1256,7 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
 
     <div class="pb-drawer-foot">
         <?php if ($modulAktif('layanan_mandiri')): ?>
-            <a href="<?= site_url('warga/login') ?>" class="pb-btn pb-btn-sm pb-btn-utama">Portal Warga</a>
+            <a href="<?= site_url('warga/login') ?>" class="pb-btn pb-btn-sm pb-btn-utama">Login Warga</a>
         <?php endif; ?>
         <a href="<?= site_url('admin/login') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Login Admin</a>
     </div>
