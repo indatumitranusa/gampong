@@ -224,7 +224,7 @@
         line-height: 1.5;
     }
 
-    /* Area Kamera Pemindai QR (Muncul di Atas & Menyembunyikan Fitur Lain) */
+    /* Area Kamera Pemindai QR */
     .vs-scanner-panel {
         display: none;
         background: #0f172a;
@@ -373,6 +373,7 @@
     /* Kartu Sertifikat Keaslian Dokumen */
     .vs-result-wrap {
         margin-top: 1.5rem;
+        scroll-margin-top: 84px;
     }
     .vs-cert-card {
         background: #ffffff;
@@ -455,6 +456,9 @@
         border-radius: 12px;
         padding: 0.85rem 1rem;
     }
+    .vs-meta-item.is-full {
+        grid-column: 1 / -1;
+    }
     .vs-meta-lbl {
         font-size: 0.74rem;
         font-weight: 700;
@@ -507,7 +511,7 @@
 <section class="vs-section">
     <div class="pb-container">
         <div class="vs-card-box" id="vsCardBox">
-            <!-- Panel Kamera Pemindai QR (Otomatis Muncul di Atas Saat Tombol Scan Diklik) -->
+            <!-- Panel Kamera Pemindai QR -->
             <div class="vs-scanner-panel" id="vsScannerPanel" tabindex="-1" aria-live="polite">
                 <div class="vs-scanner-head">
                     <div class="vs-scanner-title">
@@ -534,9 +538,8 @@
                 </button>
             </div>
 
-            <!-- Seluruh Fitur Pengecekan Lainnya (Disembunyikan Otomatis Saat Kamera Dibuka) -->
+            <!-- Seluruh Fitur Pengecekan Lainnya -->
             <div class="vs-other-features" id="vsOtherFeatures">
-                <!-- Tombol Scan QR & Upload QR di Atas Form Input Kode Surat -->
                 <div class="vs-qr-actions">
                     <button type="button" id="btnToggleKameraQr" class="vs-qr-action-btn is-scan">
                         <span class="vs-qr-action-ico" aria-hidden="true">
@@ -572,7 +575,6 @@
 
                 <div class="vs-divider">atau masukkan kode secara manual</div>
 
-                <!-- Form Input Kode / Nomor Surat -->
                 <form id="formVerifikasiSurat" method="post" action="<?= site_url('verifikasi-surat') ?>" autocomplete="off">
                     <?= csrf_field() ?>
                     <label for="inputKodeSurat" class="vs-form-label">
@@ -646,15 +648,21 @@
                                     <div class="vs-meta-val"><?= esc($v['tanggal_surat']) ?></div>
                                 </div>
                                 <div class="vs-meta-item">
-                                    <div class="vs-meta-lbl">Nama Pemohon / Subjek</div>
+                                    <div class="vs-meta-lbl">Nama Pemohon</div>
                                     <div class="vs-meta-val"><?= esc($v['nama_pemohon']) ?></div>
                                 </div>
                                 <div class="vs-meta-item">
-                                    <div class="vs-meta-lbl">NIK Pemohon (Tersensor)</div>
+                                    <div class="vs-meta-lbl">NIK Pemohon</div>
                                     <div class="vs-meta-val" style="font-family:monospace;"><?= esc($v['nik_sensor']) ?></div>
                                 </div>
+                                <?php if (trim((string) ($v['keperluan'] ?? '')) !== ''): ?>
+                                    <div class="vs-meta-item is-full">
+                                        <div class="vs-meta-lbl">Keperluan</div>
+                                        <div class="vs-meta-val"><?= esc($v['keperluan']) ?></div>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="vs-meta-item">
-                                    <div class="vs-meta-lbl">Pejabat Penandatangan</div>
+                                    <div class="vs-meta-lbl">Pejabat Penanda Tangan</div>
                                     <div class="vs-meta-val"><?= esc($v['penandatangan']) ?> (<?= esc($v['jabatan_ttd']) ?>)</div>
                                 </div>
                                 <div class="vs-meta-item">
@@ -688,9 +696,9 @@
 
     if (!form || !inputEl || !cardBox) return;
 
-    let mediaStream   = null;
-    let scanTimer     = null;
-    let jsQrLoading   = null;
+    let mediaStream = null;
+    let scanTimer   = null;
+    let jsQrLoading = null;
 
     function escHtml(str) {
         const div = document.createElement('div');
@@ -698,12 +706,22 @@
         return div.innerHTML;
     }
 
+    function arahkanLayarKeHasil() {
+        if (!resultEl || resultEl.innerHTML.trim() === '') return;
+        requestAnimationFrame(function () {
+            const rect = resultEl.getBoundingClientRect();
+            window.scrollTo({
+                top: Math.max(0, window.pageYOffset + rect.top - 84),
+                behavior: 'smooth'
+            });
+        });
+    }
+
     function perbaruiTombolClear() {
         if (!clearBtn) return;
         clearBtn.classList.toggle('is-visible', inputEl.value.trim().length > 0);
     }
 
-    /* Muat pustaka cadangan jsQR secara otomatis bila peramban (seperti Safari iOS) belum mendukung BarcodeDetector */
     function pastikanPemindaiQrTersedia() {
         if ('BarcodeDetector' in window) {
             return Promise.resolve('native');
@@ -782,11 +800,18 @@
             valid: false,
             pesan: (res && res.pesan) ? res.pesan : 'Kode verifikasi surat tidak ditemukan.',
             jenis_surat: 'Dokumen Tidak Terdaftar',
-            status_label: 'Tidak Terdaftar',
+            status_label: 'Dokumen Tidak Terdaftar',
             nomor_surat: '-'
         };
 
         const isValid = Boolean(v.valid);
+        const keperluanHtml = (v.keperluan && String(v.keperluan).trim() !== '') ? `
+            <div class="vs-meta-item is-full">
+                <div class="vs-meta-lbl">Keperluan</div>
+                <div class="vs-meta-val">${escHtml(v.keperluan)}</div>
+            </div>
+        ` : '';
+
         const gridHtml = (isValid || (v.nomor_surat && v.nomor_surat !== '-')) ? `
             <div class="vs-meta-grid">
                 <div class="vs-meta-item">
@@ -798,15 +823,16 @@
                     <div class="vs-meta-val">${escHtml(v.tanggal_surat)}</div>
                 </div>
                 <div class="vs-meta-item">
-                    <div class="vs-meta-lbl">Nama Pemohon / Subjek</div>
+                    <div class="vs-meta-lbl">Nama Pemohon</div>
                     <div class="vs-meta-val">${escHtml(v.nama_pemohon)}</div>
                 </div>
                 <div class="vs-meta-item">
-                    <div class="vs-meta-lbl">NIK Pemohon (Tersensor)</div>
+                    <div class="vs-meta-lbl">NIK Pemohon</div>
                     <div class="vs-meta-val" style="font-family:monospace;">${escHtml(v.nik_sensor)}</div>
                 </div>
+                ${keperluanHtml}
                 <div class="vs-meta-item">
-                    <div class="vs-meta-lbl">Pejabat Penandatangan</div>
+                    <div class="vs-meta-lbl">Pejabat Penanda Tangan</div>
                     <div class="vs-meta-val">${escHtml(v.penandatangan)} (${escHtml(v.jabatan_ttd)})</div>
                 </div>
                 <div class="vs-meta-item">
@@ -833,6 +859,7 @@
                 </div>
             </div>
         `;
+        arahkanLayarKeHasil();
     }
 
     async function jalankanVerifikasi(kodeRaw) {
@@ -859,13 +886,6 @@
                 perbaruiTombolClear();
             }
             renderVerifikasi(json);
-            if (resultEl) {
-                const rect = resultEl.getBoundingClientRect();
-                window.scrollTo({
-                    top: Math.max(0, window.pageYOffset + rect.top - 84),
-                    behavior: 'smooth'
-                });
-            }
         } catch (err) {
             loadingEl.classList.remove('is-active');
             renderVerifikasi({ status: false, pesan: 'Gagal memeriksa dokumen. Periksa koneksi internet Anda.' });
@@ -878,7 +898,6 @@
             return;
         }
 
-        // Langsung tampilkan kamera di bagian atas, sembunyikan fitur cek lain, dan arahkan layar ke kamera
         bukaTampilanKamera();
         scanStatus.textContent = 'Mengaktifkan kamera perangkat...';
 
@@ -1011,6 +1030,10 @@
         e.preventDefault();
         jalankanVerifikasi(inputEl.value);
     });
+
+    if (resultEl && resultEl.innerHTML.trim() !== '') {
+        arahkanLayarKeHasil();
+    }
 })();
 </script>
 

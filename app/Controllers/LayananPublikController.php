@@ -147,7 +147,7 @@ class LayananPublikController extends BaseController
     /**
      * Halaman & API Verifikasi Keaslian Surat / Dokumen Resmi Gampong
      */
-    public function verifikasiSurat(string $kodeSegmen = '')
+    public function verifikasiSurat(string ...$segmenUrl)
     {
         if ($redirect = $this->cekModePemeliharaan()) {
             return $redirect;
@@ -158,9 +158,10 @@ class LayananPublikController extends BaseController
             return redirect()->to('/');
         }
 
-        $kodeMentah = trim($kodeSegmen) !== ''
-            ? trim($kodeSegmen)
-            : trim($this->ambilParameterInput(['kode', 'token', 'nomor', 'nomor_surat', 'q']));
+        $kodeDariSegmen = trim(implode('/', array_filter($segmenUrl, static fn($s) => trim((string) $s) !== '')));
+        $kodeMentah     = $kodeDariSegmen !== ''
+            ? urldecode($kodeDariSegmen)
+            : trim($this->ambilParameterInput(['kode', 'token', 'nomor', 'nomor_surat', 'q', 'id']));
 
         $kodeBersih      = $this->ekstrakKodeVerifikasi($kodeMentah);
         $hasilVerifikasi = null;
@@ -227,7 +228,7 @@ class LayananPublikController extends BaseController
             $rowNik = $builderNik->where("p.{$kolomNik}", $digit16)->get()->getRowArray();
 
             if (! empty($rowNik)) {
-                $statusKpmMap = $this->deteksiStatusKpmBatch([$rowNik], $kolomNik, $kolomKk);
+                $statusKpmMap  = $this->deteksiStatusKpmBatch([$rowNik], $kolomNik, $kolomKk);
                 $kunciIndividu = $this->buatKunciPenduduk($rowNik, $kolomNik);
                 $infoKpm       = $statusKpmMap[$kunciIndividu] ?? ['is_kpm' => false, 'program' => []];
 
@@ -294,7 +295,6 @@ class LayananPublikController extends BaseController
                     }
                 }
 
-                // Urutkan agar Kepala Keluarga berada pada urutan pertama
                 usort($anggotaFormat, static function (array $a, array $b): int {
                     $aKepala = stripos($a['hubungan_keluarga'], 'kepala') !== false ? 0 : 1;
                     $bKepala = stripos($b['hubungan_keluarga'], 'kepala') !== false ? 0 : 1;
@@ -331,9 +331,6 @@ class LayananPublikController extends BaseController
         ];
     }
 
-    /**
-     * Mendeteksi otomatis apakah penduduk (individu atau anggota dalam KK) terdaftar sebagai KPM Bansos
-     */
     private function deteksiStatusKpmBatch(array $rowsPenduduk, ?string $kolomNik, ?string $kolomKk): array
     {
         $hasil = [];
@@ -451,11 +448,11 @@ class LayananPublikController extends BaseController
             }
 
             foreach ($rowsPenduduk as $r) {
-                $kunci  = $this->buatKunciPenduduk($r, $kolomNik);
-                $idPnd  = (int) ($r['id'] ?? 0);
-                $nikPnd = $kolomNik !== null ? preg_replace('/\D/', '', (string) ($r[$kolomNik] ?? '')) : '';
-                $kkPnd  = $kolomKk !== null ? preg_replace('/\D/', '', (string) ($r[$kolomKk] ?? '')) : '';
-                $hub    = strtolower(trim((string) (
+                $kunci    = $this->buatKunciPenduduk($r, $kolomNik);
+                $idPnd    = (int) ($r['id'] ?? 0);
+                $nikPnd   = $kolomNik !== null ? preg_replace('/\D/', '', (string) ($r[$kolomNik] ?? '')) : '';
+                $kkPnd    = $kolomKk !== null ? preg_replace('/\D/', '', (string) ($r[$kolomKk] ?? '')) : '';
+                $hub      = strtolower(trim((string) (
                     $r['status_hubungan_keluarga']
                     ?? $r['hubungan_keluarga']
                     ?? $r['shdk']
@@ -474,8 +471,7 @@ class LayananPublikController extends BaseController
                     $bNik = $colNikPen !== null ? preg_replace('/\D/', '', (string) ($rb[$colNikPen] ?? '')) : '';
                     $bKk  = $colKkPen !== null ? preg_replace('/\D/', '', (string) ($rb[$colKkPen] ?? '')) : '';
 
-                    $cocokIndividu = ($idPnd > 0 && $bId === $idPnd) || ($nikPnd !== '' && $bNik === $nikPnd);
-                    // Jika baris bansos hanya mencatat Nomor KK tanpa NIK/ID individu, lekatkan pada Kepala Keluarga (atau saat cek 1 NIK)
+                    $cocokIndividu        = ($idPnd > 0 && $bId === $idPnd) || ($nikPnd !== '' && $bNik === $nikPnd);
                     $cocokKkTanpaIndividu = ($bId === 0 && $bNik === '' && $kkPnd !== '' && $bKk === $kkPnd && ($isKepala || count($rowsPenduduk) === 1));
 
                     if ($cocokIndividu || $cocokKkTanpaIndividu) {
@@ -557,8 +553,8 @@ class LayananPublikController extends BaseController
             ?? 'Anggota Keluarga'
         ));
 
-        $isKpm        = ! empty($infoKpm['is_kpm']);
-        $programKpm   = is_array($infoKpm['program'] ?? null) ? $infoKpm['program'] : [];
+        $isKpm      = ! empty($infoKpm['is_kpm']);
+        $programKpm = is_array($infoKpm['program'] ?? null) ? $infoKpm['program'] : [];
 
         return [
             'nama_lengkap'      => trim((string) ($row['nama_lengkap'] ?? $row['nama'] ?? '-')),
@@ -620,7 +616,6 @@ class LayananPublikController extends BaseController
         $digitSaja = preg_replace('/\D/', '', $kataKunci);
         $is16Digit = ctype_digit(trim($kataKunci)) && strlen($digitSaja) === 16;
 
-        // Kumpulkan ID & NIK seluruh anggota keluarga jika 16 digit yang dimasukkan adalah Nomor KK
         $idKeluargaDariKk  = [];
         $nikKeluargaDariKk = [];
         $terdeteksiKk      = false;
@@ -746,7 +741,6 @@ class LayananPublikController extends BaseController
                     $adaKondisi = true;
                 }
             }
-            // Cocokkan juga seluruh ID & NIK anggota keluarga dalam KK tersebut
             if ($fkPenduduk !== null && ! empty($idKeluargaDariKk)) {
                 $adaKondisi
                     ? $builder->orWhereIn("pen.{$fkPenduduk}", array_unique($idKeluargaDariKk))
@@ -784,7 +778,6 @@ class LayananPublikController extends BaseController
             ];
         }
 
-        // Gabungkan seluruh program bansos per warga penerima
         $kelompokPenerima = [];
         foreach ($rows as $r) {
             $nikAsli  = trim((string) ($r['pnd_nik'] ?? ($colNikPen !== null ? ($r[$colNikPen] ?? '') : '')));
@@ -853,79 +846,161 @@ class LayananPublikController extends BaseController
     }
 
     /* =========================================================================
-       LOGIKA VERIFIKASI KEASLIAN SURAT / DOKUMEN RESMI
+       LOGIKA VERIFIKASI KEASLIAN SURAT / DOKUMEN RESMI (SELARAS STRUKTUR SURAT)
        ========================================================================= */
     private function prosesVerifikasiSurat(string $kodeCari, string $desaLengkap): array
     {
-        $kandidatTabel = [
+        $kandidatPrioritas = [
+            'surat_terbit',
             'surat_keluar',
-            'arsip_surat',
-            'surat',
+            'surat_warga',
+            'surat_penduduk',
             'permohonan_surat',
             'pengajuan_surat',
+            'arsip_surat',
+            'surat',
             'layanan_surat',
+            'pelayanan_surat',
             'surat_keterangan',
             'surat_pelayanan',
             'dokumen_surat',
             'riwayat_surat',
         ];
 
-        $adaPenduduk = $this->db->tableExists('penduduk');
-        $kolomPend   = $adaPenduduk ? $this->db->getFieldNames('penduduk') : [];
+        // Tambahkan otomatis seluruh tabel di database yang mengandung kata "surat"
+        $semuaTabelDb = [];
+        try {
+            $semuaTabelDb = $this->db->listTables();
+        } catch (\Throwable $e) {
+            $semuaTabelDb = [];
+        }
 
-        foreach ($kandidatTabel as $namaTabel) {
+        $daftarTabelCek = $kandidatPrioritas;
+        foreach ($semuaTabelDb as $tbl) {
+            if (stripos($tbl, 'surat') !== false && ! in_array($tbl, $daftarTabelCek, true)) {
+                $daftarTabelCek[] = $tbl;
+            }
+        }
+
+        $adaPenduduk  = $this->db->tableExists('penduduk');
+        $kolomPend    = $adaPenduduk ? $this->db->getFieldNames('penduduk') : [];
+        $tabelJenis   = $this->cariTabelPertama(['jenis_surat', 'surat_jenis', 'template_surat', 'master_surat']);
+        $kolomJenis   = $tabelJenis !== null ? $this->db->getFieldNames($tabelJenis) : [];
+        $kodeLower    = mb_strtolower(trim($kodeCari));
+        $kodeTanpaSp  = str_replace(' ', '', $kodeLower);
+
+        foreach ($daftarTabelCek as $namaTabel) {
             if (! $this->db->tableExists($namaTabel)) {
                 continue;
             }
 
             $kolom = $this->db->getFieldNames($namaTabel);
-            $kolomKodeList = array_values(array_intersect($kolom, [
-                'kode_verifikasi',
-                'token_verifikasi',
-                'token',
-                'kode_qr',
-                'qr_token',
-                'kode_unik',
-                'uuid',
-                'hash_verifikasi',
-                'kode_surat',
-                'kode',
-            ]));
-            $kolomNomorList = array_values(array_intersect($kolom, [
-                'nomor_surat',
-                'no_surat',
-                'nomor',
-            ]));
+
+            // Deteksi seluruh kolom kode verifikasi/QR/token & nomor surat secara dinamis
+            $kolomKodeList  = [];
+            $kolomNomorList = [];
+            foreach ($kolom as $col) {
+                $cLow = strtolower($col);
+                if (in_array($cLow, ['nomor_surat', 'no_surat', 'nomor'], true)) {
+                    $kolomNomorList[] = $col;
+                    continue;
+                }
+                if (in_array($cLow, [
+                    'kode_verifikasi',
+                    'token_verifikasi',
+                    'token',
+                    'kode_qr',
+                    'qr_token',
+                    'qr_code',
+                    'kode_unik',
+                    'uuid',
+                    'hash_verifikasi',
+                    'hash',
+                    'kode_validasi',
+                    'kode_cek',
+                    'kode_surat',
+                    'kode',
+                    'slug',
+                ], true)) {
+                    $kolomKodeList[] = $col;
+                    continue;
+                }
+                if (
+                    (str_contains($cLow, 'verif') || str_contains($cLow, 'token') || str_contains($cLow, 'qr') || str_contains($cLow, 'uuid') || str_contains($cLow, 'validasi'))
+                    && ! str_contains($cLow, 'tanggal')
+                    && ! str_contains($cLow, 'waktu')
+                    && ! str_contains($cLow, 'oleh')
+                    && ! str_contains($cLow, 'status')
+                ) {
+                    $kolomKodeList[] = $col;
+                }
+            }
 
             if (empty($kolomKodeList) && empty($kolomNomorList)) {
                 continue;
             }
 
-            $builder = $this->db->table($namaTabel . ' s')->select('s.*');
-            $fkPend  = $this->cariKolomPertama($kolom, ['id_penduduk', 'penduduk_id']);
-            if ($adaPenduduk && $fkPend !== null) {
-                $builder->join('penduduk p', "p.id = s.{$fkPend}", 'left');
-                if (in_array('nama_lengkap', $kolomPend, true)) {
-                    $builder->select('p.nama_lengkap AS pnd_nama');
+            try {
+                $builder = $this->db->table($namaTabel . ' s')->select('s.*');
+
+                // Join ke tabel penduduk bila berelasi
+                $fkPend = $this->cariKolomPertama($kolom, ['id_penduduk', 'penduduk_id']);
+                if ($adaPenduduk && $fkPend !== null) {
+                    $builder->join('penduduk p', "p.id = s.{$fkPend}", 'left');
+                    if (in_array('nama_lengkap', $kolomPend, true)) {
+                        $builder->select('p.nama_lengkap AS pnd_nama');
+                    }
+                    if (in_array('nik', $kolomPend, true)) {
+                        $builder->select('p.nik AS pnd_nik');
+                    }
                 }
-                if (in_array('nik', $kolomPend, true)) {
-                    $builder->select('p.nik AS pnd_nik');
+
+                // Join ke tabel jenis/template surat bila berelasi untuk mengambil judul_cetak / nama_surat
+                $fkJenis = $this->cariKolomPertama($kolom, [
+                    'id_jenis_surat',
+                    'jenis_surat_id',
+                    'id_template_surat',
+                    'template_surat_id',
+                    'id_surat_jenis',
+                    'surat_jenis_id',
+                    'id_master_surat',
+                ]);
+                if ($tabelJenis !== null && $fkJenis !== null) {
+                    $builder->join($tabelJenis . ' js', "js.id = s.{$fkJenis}", 'left');
+                    if (in_array('judul_cetak', $kolomJenis, true)) {
+                        $builder->select('js.judul_cetak AS ref_judul_cetak');
+                    }
+                    if (in_array('nama_surat', $kolomJenis, true)) {
+                        $builder->select('js.nama_surat AS ref_nama_surat');
+                    }
+                    if (in_array('nama', $kolomJenis, true)) {
+                        $builder->select('js.nama AS ref_nama_jenis');
+                    }
                 }
+
+                $builder->groupStart();
+                $adaWhere = false;
+                foreach ($kolomKodeList as $cKode) {
+                    $cond = "LOWER(TRIM(s.{$cKode})) = " . $this->db->escape($kodeLower);
+                    $adaWhere ? $builder->orWhere($cond, null, false) : $builder->where($cond, null, false);
+                    $adaWhere = true;
+                }
+                foreach ($kolomNomorList as $cNo) {
+                    $condExact = "LOWER(TRIM(s.{$cNo})) = " . $this->db->escape($kodeLower);
+                    $adaWhere ? $builder->orWhere($condExact, null, false) : $builder->where($condExact, null, false);
+                    $adaWhere = true;
+
+                    $condNoSpace = "REPLACE(LOWER(s.{$cNo}), ' ', '') = " . $this->db->escape($kodeTanpaSp);
+                    $builder->orWhere($condNoSpace, null, false);
+                }
+                $builder->groupEnd();
+
+                $row = $builder->get()->getRowArray();
+            } catch (\Throwable $e) {
+                log_message('error', "LayananPublikController::prosesVerifikasiSurat ({$namaTabel}): " . $e->getMessage());
+                continue;
             }
 
-            $builder->groupStart();
-            $adaWhere = false;
-            foreach ($kolomKodeList as $cKode) {
-                $adaWhere ? $builder->orWhere("s.{$cKode}", $kodeCari) : $builder->where("s.{$cKode}", $kodeCari);
-                $adaWhere = true;
-            }
-            foreach ($kolomNomorList as $cNo) {
-                $adaWhere ? $builder->orWhere("s.{$cNo}", $kodeCari) : $builder->where("s.{$cNo}", $kodeCari);
-                $adaWhere = true;
-            }
-            $builder->groupEnd();
-
-            $row = $builder->get()->getRowArray();
             if (! empty($row)) {
                 $nomorSurat = trim((string) ($row['nomor_surat'] ?? $row['no_surat'] ?? $row['nomor'] ?? '-'));
                 $kodeVerif  = '';
@@ -937,8 +1012,12 @@ class LayananPublikController extends BaseController
                 }
 
                 $jenisSurat = trim((string) (
-                    $row['jenis_surat']
+                    $row['judul_cetak']
                     ?? $row['nama_surat']
+                    ?? $row['ref_judul_cetak']
+                    ?? $row['ref_nama_surat']
+                    ?? $row['ref_nama_jenis']
+                    ?? $row['jenis_surat']
                     ?? $row['perihal']
                     ?? $row['judul_surat']
                     ?? $row['judul']
@@ -946,21 +1025,28 @@ class LayananPublikController extends BaseController
                 ));
 
                 $namaPemohon = trim((string) (
-                    $row['nama_pemohon']
+                    $row['nama_lengkap']
+                    ?? $row['pnd_nama']
+                    ?? $row['nama_pemohon']
                     ?? $row['nama_penduduk']
                     ?? $row['nama_warga']
-                    ?? $row['pnd_nama']
-                    ?? $row['nama_lengkap']
                     ?? $row['nama']
                     ?? '-'
                 ));
 
                 $nikPemohon = trim((string) (
-                    $row['nik_pemohon']
+                    $row['nik']
+                    ?? $row['pnd_nik']
+                    ?? $row['nik_pemohon']
                     ?? $row['nik_penduduk']
                     ?? $row['nik_warga']
-                    ?? $row['pnd_nik']
-                    ?? $row['nik']
+                    ?? ''
+                ));
+
+                $keperluan = trim((string) (
+                    $row['keperluan']
+                    ?? $row['tujuan']
+                    ?? $row['keterangan']
                     ?? ''
                 ));
 
@@ -975,7 +1061,8 @@ class LayananPublikController extends BaseController
                 ));
 
                 $penandatangan = trim((string) (
-                    $row['nama_penandatangan']
+                    $row['penanda_tangan_nama']
+                    ?? $row['nama_penandatangan']
                     ?? $row['penandatangan']
                     ?? $row['pejabat_penandatangan']
                     ?? $row['ditandatangani_oleh']
@@ -983,46 +1070,49 @@ class LayananPublikController extends BaseController
                 ));
 
                 $jabatanTtd = trim((string) (
-                    $row['jabatan_penandatangan']
+                    $row['penanda_tangan_jabatan']
+                    ?? $row['jabatan_penandatangan']
                     ?? $row['jabatan']
                     ?? 'Kepala Pemerintahan ' . $desaLengkap
                 ));
 
-                $statusRaw = strtolower(trim((string) ($row['status'] ?? $row['status_surat'] ?? 'disetujui')));
-                $isDitolak = in_array($statusRaw, ['ditolak', 'batal', 'dibatalkan', 'dicabut', 'tidak_sah', 'expired'], true);
+                $statusRaw = strtoupper(trim((string) ($row['status_surat'] ?? $row['status'] ?? 'TERBIT')));
+                $isDitolak = in_array($statusRaw, ['DIBATALKAN', 'BATAL', 'DICABUT', 'DITOLAK', 'TIDAK_SAH', 'EXPIRED'], true);
 
                 return [
                     'valid'         => ! $isDitolak,
                     'pesan'         => $isDitolak
-                        ? 'Dokumen ditemukan, namun berstatus DIBATALKAN / TIDAK BERLAKU.'
+                        ? 'Surat dengan nomor ' . ($nomorSurat !== '' ? $nomorSurat : '-') . ' telah dinyatakan tidak berlaku atau dibatalkan oleh pihak penerbit.'
                         : 'Dokumen asli, sah, dan tercatat resmi pada sistem administrasi ' . $desaLengkap . '.',
                     'nomor_surat'   => $nomorSurat !== '' ? $nomorSurat : '-',
                     'kode_verif'    => $kodeVerif !== '' ? $kodeVerif : $kodeCari,
-                    'jenis_surat'   => $jenisSurat,
-                    'nama_pemohon'  => $namaPemohon,
+                    'jenis_surat'   => $jenisSurat !== '' ? $jenisSurat : 'Surat Keterangan Resmi',
+                    'nama_pemohon'  => $namaPemohon !== '' ? $namaPemohon : '-',
                     'nik_sensor'    => $this->sensorNomorIdentitas($nikPemohon),
+                    'keperluan'     => $keperluan,
                     'tanggal_surat' => $this->formatTanggalDdmmyyyy($tglRaw, '-'),
-                    'penandatangan' => $penandatangan,
-                    'jabatan_ttd'   => $jabatanTtd,
+                    'penandatangan' => $penandatangan !== '' ? $penandatangan : '-',
+                    'jabatan_ttd'   => $jabatanTtd !== '' ? $jabatanTtd : '-',
                     'penerbit'      => 'Pemerintah ' . $desaLengkap,
-                    'status_label'  => $isDitolak ? 'Tidak Berlaku / Dibatalkan' : 'Sah & Terverifikasi Asli',
+                    'status_label'  => $isDitolak ? 'Dokumen Telah Dibatalkan' : 'Dokumen Sah & Terdaftar',
                 ];
             }
         }
 
         return [
             'valid'         => false,
-            'pesan'         => 'Kode verifikasi atau nomor surat tidak ditemukan. Pastikan kode sesuai dengan yang tertera pada dokumen fisik.',
+            'pesan'         => 'Kode verifikasi tidak ditemukan pada basis data resmi ' . $desaLengkap . '. Pastikan kode QR dipindai dari dokumen asli atau nomor surat sesuai.',
             'nomor_surat'   => '-',
             'kode_verif'    => $kodeCari,
-            'jenis_surat'   => '-',
+            'jenis_surat'   => 'Dokumen Tidak Terdaftar',
             'nama_pemohon'  => '-',
             'nik_sensor'    => '-',
+            'keperluan'     => '',
             'tanggal_surat' => '-',
             'penandatangan' => '-',
             'jabatan_ttd'   => '-',
             'penerbit'      => 'Pemerintah ' . $desaLengkap,
-            'status_label'  => 'Tidak Terdaftar',
+            'status_label'  => 'Dokumen Tidak Terdaftar',
         ];
     }
 
@@ -1096,7 +1186,7 @@ class LayananPublikController extends BaseController
 
     private function ambilParameterInput(array $kandidatKunci): string
     {
-        $jsonBody = [];
+        $jsonBody    = [];
         $contentType = (string) $this->request->getHeaderLine('Content-Type');
         if (stripos($contentType, 'application/json') !== false) {
             try {
@@ -1139,6 +1229,9 @@ class LayananPublikController extends BaseController
             return '-';
         }
         $panjang = strlen($bersih);
+        if ($panjang === 16) {
+            return substr($bersih, 0, 6) . '********' . substr($bersih, -2);
+        }
         if ($panjang <= 6) {
             return str_repeat('*', $panjang);
         }
@@ -1182,16 +1275,17 @@ class LayananPublikController extends BaseController
             $parts = parse_url($bersih);
             if (! empty($parts['query'])) {
                 parse_str($parts['query'], $qs);
-                foreach (['kode', 'token', 'nomor', 'q'] as $k) {
+                foreach (['kode', 'token', 'nomor', 'q', 'id', 'code'] as $k) {
                     if (! empty($qs[$k])) {
                         return trim((string) $qs[$k]);
                     }
                 }
             }
             if (! empty($parts['path'])) {
-                $segmen = trim((string) basename($parts['path']));
-                if ($segmen !== '' && strtolower($segmen) !== 'verifikasi-surat') {
-                    return $segmen;
+                $pathTrim = trim((string) $parts['path'], '/');
+                $segmen   = trim((string) basename($pathTrim));
+                if ($segmen !== '' && ! in_array(strtolower($segmen), ['verifikasi-surat', 'cek-surat', 'verifikasi'], true)) {
+                    return urldecode($segmen);
                 }
             }
         }

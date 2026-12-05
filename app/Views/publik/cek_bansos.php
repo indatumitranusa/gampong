@@ -162,6 +162,7 @@
     /* Daftar Kartu Penerima Bansos */
     .cb-result-wrap {
         margin-top: 1.5rem;
+        scroll-margin-top: 84px;
     }
     .cb-result-header {
         display: flex;
@@ -355,7 +356,7 @@
             <form id="formCekBansos" method="post" action="<?= site_url('cek-bansos') ?>" autocomplete="off">
                 <?= csrf_field() ?>
                 <div class="cb-search-label">
-                    <label for="inputKataKunciBansos">Isi dengan nomor NIK atau Nomor KK</label>
+                    <label for="inputKataKunciBansos">NIK, Nomor Kartu Keluarga (KK), atau Nama Lengkap</label>
                     <span class="cb-digit-counter" id="cbDigitCounter">0 / 16 Digit</span>
                 </div>
 
@@ -402,7 +403,7 @@
             <span>Mendeteksi seluruh program bantuan sosial...</span>
         </div>
 
-        <div class="cb-result-wrap" id="cbResultContainer">
+        <div class="cb-result-wrap" id="cbResultContainer" tabindex="-1">
             <?php if (is_array($hasilBansos ?? null)): ?>
                 <?php if (! empty($hasilBansos['ditemukan']) && ! empty($hasilBansos['penerima'])): ?>
                     <div class="cb-result-header">
@@ -499,6 +500,21 @@
         return div.innerHTML;
     }
 
+    function arahkanLayarKeHasil() {
+        if (!resultEl || resultEl.innerHTML.trim() === '') return;
+        if (document.activeElement === inputEl && /^\d{16}$/.test(inputEl.value.trim())) {
+            inputEl.blur();
+        }
+        requestAnimationFrame(function () {
+            const rect = resultEl.getBoundingClientRect();
+            const targetTop = Math.max(0, window.pageYOffset + rect.top - 84);
+            window.scrollTo({
+                top: targetTop,
+                behavior: 'smooth'
+            });
+        });
+    }
+
     function perbaruiStatusInput() {
         const raw = inputEl.value;
         const trimmed = raw.trim();
@@ -536,6 +552,7 @@
                     </div>
                 </div>
             `;
+            arahkanLayarKeHasil();
             return;
         }
 
@@ -593,6 +610,7 @@
             </div>
             <div class="cb-recipient-list">${cardsHtml}</div>
         `;
+        arahkanLayarKeHasil();
     }
 
     async function cariBansos(paksa) {
@@ -679,6 +697,11 @@
         if (debounceName) clearTimeout(debounceName);
         cariBansos(true);
     });
+
+    // Jika halaman terbuka dengan hasil pencarian awal dari server, langsung arahkan ke hasil
+    if (resultEl && resultEl.innerHTML.trim() !== '') {
+        arahkanLayarKeHasil();
+    }
 })();
 </script>
 

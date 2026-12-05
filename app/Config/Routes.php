@@ -16,7 +16,8 @@ $routes->match(['get', 'post'], 'cek-penduduk', 'LayananPublikController::cekIde
 $routes->match(['get', 'post'], 'cek-identitas', 'LayananPublikController::cekIdentitas');
 $routes->match(['get', 'post'], 'cek-bansos', 'LayananPublikController::cekBansos');
 $routes->match(['get', 'post'], 'verifikasi-surat', 'LayananPublikController::verifikasiSurat');
-$routes->get('verifikasi-surat/(:segment)', 'LayananPublikController::verifikasiSurat/$1');
+$routes->get('verifikasi-surat/(:any)', 'LayananPublikController::verifikasiSurat/$1');
+$routes->get('cek-surat/(:any)', 'LayananPublikController::verifikasiSurat/$1');
 
 // Rute Halaman Publik Tambahan
 $routes->get('lembaga', 'PortalPublikController::lembaga');

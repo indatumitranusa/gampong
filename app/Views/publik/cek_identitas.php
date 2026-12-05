@@ -155,6 +155,7 @@
     /* Kartu Digital Hasil Verifikasi Identitas */
     .ci-result-wrap {
         margin-top: 1.5rem;
+        scroll-margin-top: 84px;
     }
     .ci-id-card {
         background: #ffffff;
@@ -429,7 +430,7 @@
             <form id="formCekIdentitas" method="post" action="<?= site_url('cek-penduduk') ?>" autocomplete="off">
                 <?= csrf_field() ?>
                 <div class="ci-search-label">
-                    <label for="inputNomorIdentitas">Isi (NIK) atau Nomor KK</label>
+                    <label for="inputNomorIdentitas">Nomor Induk Kependudukan (NIK) atau Nomor KK</label>
                     <span class="ci-digit-counter <?= strlen((string) ($inputNomor ?? '')) === 16 ? 'is-ready' : '' ?>" id="ciDigitCounter">
                         <?= strlen((string) ($inputNomor ?? '')) ?> / 16 Digit
                     </span>
@@ -483,7 +484,7 @@
         </div>
 
         <!-- Kontainer Hasil Pencarian -->
-        <div class="ci-result-wrap" id="ciResultContainer">
+        <div class="ci-result-wrap" id="ciResultContainer" tabindex="-1">
             <?php if (is_array($hasilCari ?? null)): ?>
                 <?php if (! empty($hasilCari['ditemukan']) && ($hasilCari['tipe'] ?? '') === 'NIK' && is_array($hasilCari['profil'] ?? null)): ?>
                     <?php $p = $hasilCari['profil']; ?>
@@ -629,6 +630,21 @@
         return div.innerHTML;
     }
 
+    function arahkanLayarKeHasil() {
+        if (!resultEl || resultEl.innerHTML.trim() === '') return;
+        if (document.activeElement === inputEl) {
+            inputEl.blur();
+        }
+        requestAnimationFrame(function () {
+            const rect = resultEl.getBoundingClientRect();
+            const targetTop = Math.max(0, window.pageYOffset + rect.top - 84);
+            window.scrollTo({
+                top: targetTop,
+                behavior: 'smooth'
+            });
+        });
+    }
+
     function perbaruiCounter() {
         const bersih = inputEl.value.replace(/\D/g, '').slice(0, 16);
         if (inputEl.value !== bersih) {
@@ -652,6 +668,7 @@
                     </div>
                 </div>
             `;
+            arahkanLayarKeHasil();
             return;
         }
 
@@ -718,6 +735,7 @@
                     </div>
                 </div>
             `;
+            arahkanLayarKeHasil();
             return;
         }
 
@@ -775,6 +793,7 @@
                     </div>
                 </div>
             `;
+            arahkanLayarKeHasil();
         }
     }
 
@@ -844,6 +863,11 @@
         }
         jalankanPencarianOtomatis(bersih, true);
     });
+
+    // Jika halaman terbuka dengan hasil pencarian awal dari server, langsung arahkan ke hasil
+    if (resultEl && resultEl.innerHTML.trim() !== '') {
+        arahkanLayarKeHasil();
+    }
 })();
 </script>
 
