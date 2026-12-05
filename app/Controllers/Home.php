@@ -179,12 +179,88 @@ class Home extends BaseController
             }
 
             $orderCol = in_array('created_at', $kolom, true) ? 'created_at' : 'id';
+            $hasil    = $builder->orderBy($orderCol, 'DESC')->limit($limit)->get()->getResultArray();
 
-            return $builder->orderBy($orderCol, 'DESC')->limit($limit)->get()->getResultArray();
+            foreach ($hasil as &$row) {
+                $urlSampul         = $this->resolveUrlSampulBerita($row);
+                $row['url_sampul'] = $urlSampul;
+
+                if (empty($row['gambar_sampul']) && $urlSampul !== '') {
+                    $row['gambar_sampul'] = $urlSampul;
+                }
+
+                if (empty($row['tanggal_publikasi'])) {
+                    $row['tanggal_publikasi'] = $row['tanggal_terbit'] ?? ($row['created_at'] ?? null);
+                }
+            }
+            unset($row);
+
+            return $hasil;
         } catch (\Throwable $e) {
             log_message('error', 'Home::ambilBeritaTerbaru error: ' . $e->getMessage());
             return [];
         }
+    }
+
+    private function resolveUrlSampulBerita(array $row): string
+    {
+        $kandidat = [
+            $row['gambar_utama'] ?? '',
+            $row['gambar_sampul'] ?? '',
+            $row['sampul'] ?? '',
+            $row['cover'] ?? '',
+            $row['gambar'] ?? '',
+            $row['thumbnail'] ?? '',
+            $row['foto'] ?? '',
+            $row['image'] ?? '',
+        ];
+
+        foreach ($kandidat as $nilai) {
+            $raw = trim((string) $nilai);
+            if ($raw === '') {
+                continue;
+            }
+
+            if (preg_match('#^(https?://|data:image/)#i', $raw)) {
+                return $raw;
+            }
+
+            $rel = ltrim(str_replace('\\', '/', $raw), '/');
+            if (str_starts_with($rel, 'public/')) {
+                $rel = substr($rel, 7);
+            }
+
+            if (defined('FCPATH') && is_file(FCPATH . $rel)) {
+                $ver = (string) @filemtime(FCPATH . $rel);
+                return base_url($rel) . ($ver !== '' ? '?v=' . $ver : '');
+            }
+
+            $namaFile = basename($rel);
+            if ($namaFile !== '' && $namaFile !== '.' && $namaFile !== '..') {
+                $pathStandar = 'uploads/berita/' . $namaFile;
+                if (defined('FCPATH') && is_file(FCPATH . $pathStandar)) {
+                    $ver = (string) @filemtime(FCPATH . $pathStandar);
+                    return base_url($pathStandar) . ($ver !== '' ? '?v=' . $ver : '');
+                }
+
+                return str_contains($rel, '/') ? base_url($rel) : base_url($pathStandar);
+            }
+        }
+
+        // Cadangan: ambil gambar pertama dari konten_html apabila gambar_utama belum diisi
+        $konten = (string) ($row['konten_html'] ?? $row['isi'] ?? $row['konten'] ?? '');
+        if ($konten !== '' && preg_match('/<img[^>]+src=["\']([^"\']+)["\']/i', $konten, $cocok)) {
+            $src = trim($cocok[1]);
+            if (preg_match('#^(https?://|data:image/)#i', $src)) {
+                return $src;
+            }
+            $relKonten = ltrim(str_replace('\\', '/', $src), '/');
+            if ($relKonten !== '') {
+                return base_url($relKonten);
+            }
+        }
+
+        return '';
     }
 
     private function ambilPpidTerbaru($db, int $limit): array

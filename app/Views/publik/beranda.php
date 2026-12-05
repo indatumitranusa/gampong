@@ -57,7 +57,7 @@ $potongTeks = static function (string $teks, int $batas = 140): string {
     return rtrim(mb_substr($bersih, 0, $batas)) . '...';
 };
 
-$resolveMedia = static function (?string $rawValue, string $folderUpload): string {
+$resolveMedia = static function (?string $rawValue, array|string $folderUpload): string {
     $raw = trim((string) $rawValue);
     if ($raw === '') {
         return '';
@@ -82,11 +82,14 @@ $resolveMedia = static function (?string $rawValue, string $folderUpload): strin
         return '';
     }
 
-    $folderBersih = trim($folderUpload, '/');
-    $cekRelatif   = ($folderBersih !== '' ? $folderBersih . '/' : '') . $namaFile;
-    if ($basePath !== '' && is_file($basePath . $cekRelatif)) {
-        $ver = (string) @filemtime($basePath . $cekRelatif);
-        return base_url($cekRelatif) . ($ver !== '' ? '?v=' . $ver : '');
+    $folders = is_array($folderUpload) ? $folderUpload : [$folderUpload];
+    foreach ($folders as $folder) {
+        $folderBersih = trim((string) $folder, '/');
+        $cekRelatif   = ($folderBersih !== '' ? $folderBersih . '/' : '') . $namaFile;
+        if ($basePath !== '' && is_file($basePath . $cekRelatif)) {
+            $ver = (string) @filemtime($basePath . $cekRelatif);
+            return base_url($cekRelatif) . ($ver !== '' ? '?v=' . $ver : '');
+        }
     }
 
     return '';
@@ -118,6 +121,17 @@ $hitungTeksKontras = static function (string $hexColor): string {
     return $yiq >= 165 ? '#0f172a' : '#ffffff';
 };
 
+$hexKeRgb = static function (string $hexColor): string {
+    $hex = ltrim(trim($hexColor), '#');
+    if (strlen($hex) === 3) {
+        $hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+    }
+    if (! preg_match('/^[0-9a-fA-F]{6}$/', $hex)) {
+        return '15, 118, 110';
+    }
+    return hexdec(substr($hex, 0, 2)) . ', ' . hexdec(substr($hex, 2, 2)) . ', ' . hexdec(substr($hex, 4, 2));
+};
+
 $metadataFooter = static function () use ($metadataRaw, $pengaturan, $sebutanDesa, $namaDesa): string {
     if ($metadataRaw !== '') {
         return $metadataRaw;
@@ -138,6 +152,7 @@ if (! preg_match('/^#[0-9a-fA-F]{6}$/', $warnaAksen)) {
     $warnaAksen = '#d97706';
 }
 
+$warnaUtamaRgb    = $hexKeRgb($warnaUtama);
 $teksUtamaKontras = $hitungTeksKontras($warnaUtama);
 $teksAksenKontras = $hitungTeksKontras($warnaAksen);
 
@@ -193,10 +208,7 @@ if (empty($bannerPopupList) && ! empty($eventList)) {
 $daftarPopupSiap = [];
 foreach ($bannerPopupList as $evItem) {
     $rawGbr = trim((string) ($evItem['gambar'] ?? $evItem['banner_gambar'] ?? ''));
-    $urlGbr = $resolveMedia($rawGbr, 'uploads/event');
-    if ($urlGbr === '') {
-        $urlGbr = $resolveMedia($rawGbr, 'uploads/event_publik');
-    }
+    $urlGbr = $resolveMedia($rawGbr, ['uploads/event', 'uploads/event_publik']);
 
     $tautanLuar = trim((string) ($evItem['tautan_eksternal'] ?? ''));
     $evSlug     = trim((string) ($evItem['slug'] ?? ''));
@@ -233,8 +245,8 @@ foreach ($bannerPopupList as $evItem) {
 /* Sinkronisasi ucapan berita duka cita warga meninggal/mati (7 hari terakhir) dari mutasi penduduk */
 $daftarDuka7Hari = [];
 try {
-    $dbDuka = \Config\Database::connect();
-    $batas7Hari = date('Y-m-d H:i:s', strtotime('-7 days'));
+    $dbDuka        = \Config\Database::connect();
+    $batas7Hari    = date('Y-m-d H:i:s', strtotime('-7 days'));
     $batasTgl7Hari = date('Y-m-d', strtotime('-7 days'));
 
     $tabelDusun = $dbDuka->tableExists('wilayah_dusun')
@@ -453,9 +465,170 @@ try {
     // Aman jika tabel mutasi belum ada pada lingkungan tertentu
 }
 
-$urlHero         = $resolveMedia($set('hero_gambar'), 'uploads/portal_publik');
-$urlFotoPimpinan = $resolveMedia($set('sambutan_foto'), 'uploads/portal_publik');
-$urlOg           = $resolveMedia($set('og_image'), 'uploads/portal_publik');
+/* Sinkronisasi daftar program bansos & jumlah penerima setiap program */
+$daftarProgramBansos = [];
+$totalPenerimaBansos = 0;
+try {
+    $dbBansos = \Config\Database::connect();
+
+    $tabelMasterBansos = null;
+    foreach (['program_bansos', 'bansos_program', 'jenis_bansos', 'master_bansos', 'kategori_bansos'] as $calonMaster) {
+        if ($dbBansos->tableExists($calonMaster)) {
+            $tabelMasterBansos = $calonMaster;
+            break;
+        }
+    }
+
+    $tabelPenerimaBansos = null;
+    foreach (['penerima_bansos', 'bansos_penerima', 'bantuan_sosial', 'bansos', 'data_bansos', 'peserta_bansos'] as $calonPenerima) {
+        if ($dbBansos->tableExists($calonPenerima)) {
+            $tabelPenerimaBansos = $calonPenerima;
+            break;
+        }
+    }
+
+    if ($tabelMasterBansos !== null) {
+        $kolomMaster = $dbBansos->getFieldNames($tabelMasterBansos);
+        $kolomNamaProg = null;
+        foreach (['nama_program', 'nama_bansos', 'program', 'jenis_bansos', 'nama_bantuan', 'judul', 'nama'] as $cProg) {
+            if (in_array($cProg, $kolomMaster, true)) {
+                $kolomNamaProg = $cProg;
+                break;
+            }
+        }
+
+        $kolomKodeProg = null;
+        foreach (['kode_program', 'singkatan', 'kode', 'akronim'] as $cKode) {
+            if (in_array($cKode, $kolomMaster, true)) {
+                $kolomKodeProg = $cKode;
+                break;
+            }
+        }
+
+        if ($kolomNamaProg !== null) {
+            $builderProg = $dbBansos->table($tabelMasterBansos . ' prog');
+            $selProg     = ["prog.id AS id_program", "prog.{$kolomNamaProg} AS nama_program"];
+            if ($kolomKodeProg !== null) {
+                $selProg[] = "prog.{$kolomKodeProg} AS kode_program";
+            }
+
+            if (in_array('aktif', $kolomMaster, true)) {
+                $builderProg->where('prog.aktif', 1);
+            } elseif (in_array('status', $kolomMaster, true)) {
+                $builderProg->whereNotIn('LOWER(prog.status)', ['nonaktif', 'tidak_aktif', 'dihapus', 'arsip', '0']);
+            }
+
+            $fkProgPenerima = null;
+            $kolomPenerima  = [];
+            if ($tabelPenerimaBansos !== null) {
+                $kolomPenerima = $dbBansos->getFieldNames($tabelPenerimaBansos);
+                foreach (['id_program', 'program_id', 'id_program_bansos', 'program_bansos_id', 'id_jenis_bansos', 'jenis_bansos_id', 'id_bansos', 'bansos_id'] as $cFkProg) {
+                    if (in_array($cFkProg, $kolomPenerima, true)) {
+                        $fkProgPenerima = $cFkProg;
+                        break;
+                    }
+                }
+            }
+
+            if ($tabelPenerimaBansos !== null && $fkProgPenerima !== null) {
+                $kondisiJoin = "pen.{$fkProgPenerima} = prog.id";
+                if (in_array('aktif', $kolomPenerima, true)) {
+                    $kondisiJoin .= ' AND pen.aktif = 1';
+                } elseif (in_array('status', $kolomPenerima, true)) {
+                    $kondisiJoin .= " AND LOWER(COALESCE(pen.status, 'aktif')) NOT IN ('nonaktif', 'tidak_aktif', 'ditolak', 'batal', 'dihapus', '0')";
+                } elseif (in_array('status_penerima', $kolomPenerima, true)) {
+                    $kondisiJoin .= " AND LOWER(COALESCE(pen.status_penerima, 'aktif')) NOT IN ('nonaktif', 'tidak_aktif', 'ditolak', 'batal', 'dihapus', '0')";
+                }
+
+                $builderProg->join($tabelPenerimaBansos . ' pen', $kondisiJoin, 'left');
+                $selProg[] = in_array('nik', $kolomPenerima, true)
+                    ? "COUNT(DISTINCT NULLIF(pen.nik, '')) + SUM(CASE WHEN pen.id IS NOT NULL AND (pen.nik IS NULL OR pen.nik = '') THEN 1 ELSE 0 END) AS jumlah_penerima"
+                    : 'COUNT(pen.id) AS jumlah_penerima';
+                $builderProg->groupBy('prog.id');
+                $builderProg->orderBy('jumlah_penerima', 'DESC');
+            } else {
+                $selProg[] = '0 AS jumlah_penerima';
+            }
+
+            $builderProg->select(implode(', ', $selProg), false);
+            $builderProg->orderBy("prog.{$kolomNamaProg}", 'ASC');
+
+            foreach ($builderProg->limit(12)->get()->getResultArray() as $rProg) {
+                $namaP = trim((string) ($rProg['nama_program'] ?? ''));
+                if ($namaP === '') {
+                    continue;
+                }
+                $jmlP = max(0, (int) ($rProg['jumlah_penerima'] ?? 0));
+                $daftarProgramBansos[] = [
+                    'nama'   => $namaP,
+                    'kode'   => trim((string) ($rProg['kode_program'] ?? '')),
+                    'jumlah' => $jmlP,
+                ];
+                $totalPenerimaBansos += $jmlP;
+            }
+        }
+    }
+
+    /* Cadangan: hitung langsung dari tabel penerima jika belum ada master program atau hasil masih kosong */
+    if (empty($daftarProgramBansos) && $tabelPenerimaBansos !== null) {
+        $kolomPenerima  = $dbBansos->getFieldNames($tabelPenerimaBansos);
+        $kolomGroupProg = null;
+        foreach (['nama_program', 'program_bansos', 'program', 'jenis_bansos', 'jenis_bantuan', 'nama_bantuan', 'kategori'] as $cGrp) {
+            if (in_array($cGrp, $kolomPenerima, true)) {
+                $kolomGroupProg = $cGrp;
+                break;
+            }
+        }
+
+        if ($kolomGroupProg !== null) {
+            $builderGrp = $dbBansos->table($tabelPenerimaBansos)
+                ->select("{$kolomGroupProg} AS nama_program, COUNT(*) AS jumlah_penerima", false)
+                ->where("{$kolomGroupProg} !=", '')
+                ->where("{$kolomGroupProg} IS NOT NULL", null, false);
+
+            if (in_array('aktif', $kolomPenerima, true)) {
+                $builderGrp->where('aktif', 1);
+            } elseif (in_array('status', $kolomPenerima, true)) {
+                $builderGrp->whereNotIn('LOWER(status)', ['nonaktif', 'tidak_aktif', 'ditolak', 'batal', 'dihapus', '0']);
+            } elseif (in_array('status_penerima', $kolomPenerima, true)) {
+                $builderGrp->whereNotIn('LOWER(status_penerima)', ['nonaktif', 'tidak_aktif', 'ditolak', 'batal', 'dihapus', '0']);
+            }
+
+            $rowsGrp = $builderGrp
+                ->groupBy($kolomGroupProg)
+                ->orderBy('jumlah_penerima', 'DESC')
+                ->limit(12)
+                ->get()
+                ->getResultArray();
+
+            foreach ($rowsGrp as $rGrp) {
+                $namaP = trim((string) ($rGrp['nama_program'] ?? ''));
+                if ($namaP === '') {
+                    continue;
+                }
+                $jmlP = max(0, (int) ($rGrp['jumlah_penerima'] ?? 0));
+                $daftarProgramBansos[] = [
+                    'nama'   => $namaP,
+                    'kode'   => '',
+                    'jumlah' => $jmlP,
+                ];
+                $totalPenerimaBansos += $jmlP;
+            }
+        }
+    }
+} catch (\Throwable $e) {
+    // Aman jika tabel bansos belum dibuat
+}
+
+$maxPenerimaBansos = 1;
+foreach ($daftarProgramBansos as $pbItem) {
+    if ($pbItem['jumlah'] > $maxPenerimaBansos) {
+        $maxPenerimaBansos = $pbItem['jumlah'];
+    }
+}
+
+$urlHero = $resolveMedia($set('hero_gambar'), ['uploads/portal_publik', 'uploads']);
+$urlOg   = $resolveMedia($set('og_image'), ['uploads/portal_publik', 'uploads']);
 if ($urlOg === '') {
     $urlOg = $urlHero !== '' ? $urlHero : $logoDesaUrl;
 }
@@ -476,8 +649,8 @@ $petaKoordinat = trim((string) ($petaInfo['koordinat'] ?? $set('peta_koordinat')
 
 $cssFile = FCPATH . 'assets/css/publik/beranda.css';
 $jsFile  = FCPATH . 'assets/js/publik/beranda.js';
-$cssVer  = is_file($cssFile) ? (string) filemtime($cssFile) : '3';
-$jsVer   = is_file($jsFile) ? (string) filemtime($jsFile) : '3';
+$cssVer  = is_file($cssFile) ? (string) filemtime($cssFile) : '6';
+$jsVer   = is_file($jsFile) ? (string) filemtime($jsFile) : '6';
 
 $waBersih = preg_replace('/[^0-9]/', '', $set('kontak_whatsapp_publik'));
 if ($waBersih !== '' && str_starts_with($waBersih, '0')) {
@@ -489,7 +662,6 @@ $igUrl = $formatTautanLuar($set('sosmed_instagram'));
 $ytUrl = $formatTautanLuar($set('sosmed_youtube'));
 $ttUrl = $formatTautanLuar($set('sosmed_tiktok'));
 
-/* Batasi daftar beranda hanya untuk informasi terbaru & terpenting agar tampilan ringkas */
 $beritaBeranda = array_slice($beritaList, 0, 3);
 $ppidBeranda   = array_slice($ppidList, 0, 3);
 $umkmBeranda   = array_slice($umkmList, 0, 3);
@@ -521,7 +693,18 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
     <link rel="stylesheet" href="<?= base_url('assets/css/publik/beranda.css?v=' . $cssVer) ?>">
 
     <style>
-        /* Pengaman kontras tombol utama Portal Warga & aksen di seluruh perangkat */
+        /* Pengaman Umum, Kontras Warna & Optimasi Lintas Perangkat (PC, Laptop, Tablet, Android, iOS) */
+        html {
+            -webkit-text-size-adjust: 100%;
+            scroll-behavior: smooth;
+        }
+        .pb-body {
+            overflow-x: hidden;
+            background-color: #f8fafc;
+            color: #0f172a;
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+        }
         .pb-body .pb-btn-utama,
         .pb-body a.pb-btn-utama {
             background-color: var(--pb-utama, <?= esc($warnaUtama) ?>) !important;
@@ -529,10 +712,13 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
             color: var(--pb-utama-teks, <?= esc($teksUtamaKontras) ?>) !important;
             font-weight: 700;
             text-decoration: none;
+            transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
         }
         .pb-body .pb-btn-utama:hover,
         .pb-body a.pb-btn-utama:hover {
-            filter: brightness(0.92);
+            filter: brightness(0.93);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
             color: var(--pb-utama-teks, <?= esc($teksUtamaKontras) ?>) !important;
         }
         .pb-body .pb-btn-aksen,
@@ -541,6 +727,14 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
             border-color: var(--pb-aksen, <?= esc($warnaAksen) ?>) !important;
             color: var(--pb-aksen-teks, <?= esc($teksAksenKontras) ?>) !important;
             font-weight: 700;
+            text-decoration: none;
+            transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+        }
+        .pb-body .pb-btn-aksen:hover,
+        .pb-body a.pb-btn-aksen:hover {
+            filter: brightness(0.94);
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
         }
         .pb-brand-logo-box {
             width: 42px;
@@ -561,412 +755,825 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
             display: block;
         }
 
-        /* Layout Hero + Kartu Layanan Cepat */
-        .pb-hero-grid {
-            align-items: center;
-            gap: 2rem;
-        }
-        @media (min-width: 992px) {
-            .pb-hero-grid {
-                grid-template-columns: minmax(0, 1.08fr) minmax(390px, 460px);
-            }
-        }
-        .pb-qc-card {
-            background: rgba(255, 255, 255, 0.98);
-            color: #0f172a;
-            border-radius: 18px;
-            padding: 20px 20px 18px;
-            border: 1px solid rgba(255, 255, 255, 0.85);
-            box-shadow: 0 22px 48px rgba(15, 23, 42, 0.24);
-        }
-        .pb-qc-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            padding-bottom: 12px;
-            margin-bottom: 14px;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        .pb-qc-title {
-            margin: 0;
-            font-size: 1.08rem;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.01em;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .pb-qc-pill {
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: var(--pb-utama, <?= esc($warnaUtama) ?>);
-            background: #f0fdfa;
-            border: 1px solid #ccfbf1;
-            padding: 3px 9px;
-            border-radius: 999px;
-            white-space: nowrap;
-        }
-        .pb-qc-forms {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .pb-qc-item {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 10px 12px;
-            transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
-        }
-        .pb-qc-item:focus-within {
-            background: #ffffff;
-            border-color: var(--pb-utama, <?= esc($warnaUtama) ?>);
-            box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
-        }
-        .pb-qc-label-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            margin-bottom: 6px;
-        }
-        .pb-qc-label {
-            font-size: 0.8rem;
-            font-weight: 700;
-            color: #1e293b;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .pb-qc-num {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 18px;
-            height: 18px;
-            border-radius: 5px;
-            background: var(--pb-utama, <?= esc($warnaUtama) ?>);
-            color: var(--pb-utama-teks, <?= esc($teksUtamaKontras) ?>);
-            font-size: 0.68rem;
-            font-weight: 800;
-            flex-shrink: 0;
-        }
-        .pb-qc-badge {
-            font-size: 0.68rem;
-            font-weight: 700;
-            padding: 2px 7px;
-            border-radius: 6px;
-            background: #e2e8f0;
-            color: #475569;
-            white-space: nowrap;
-            transition: all 0.15s ease;
-        }
-        .pb-qc-badge.is-progress {
-            background: #fef3c7;
-            color: #92400e;
-        }
-        .pb-qc-badge.is-ready {
-            background: #dcfce7;
-            color: #166534;
-        }
-        .pb-qc-input-group {
-            display: flex;
-            align-items: stretch;
-            gap: 7px;
-        }
-        .pb-qc-input {
-            flex: 1;
-            min-width: 0;
-            height: 40px;
-            padding: 0 11px;
-            border: 1px solid #cbd5e1;
-            border-radius: 9px;
-            background: #ffffff;
-            color: #0f172a;
-            font-size: 16px;
-            font-weight: 600;
-            letter-spacing: 0.02em;
-            outline: none;
-            transition: border-color 0.15s ease;
-        }
-        @media (min-width: 768px) {
-            .pb-qc-input {
-                font-size: 0.88rem;
-            }
-        }
-        .pb-qc-input::placeholder {
-            color: #94a3b8;
-            font-weight: 400;
-            letter-spacing: normal;
-        }
-        .pb-qc-submit {
-            height: 40px;
-            padding: 0 14px;
-            border: none;
-            border-radius: 9px;
-            background: var(--pb-utama, <?= esc($warnaUtama) ?>);
-            color: var(--pb-utama-teks, <?= esc($teksUtamaKontras) ?>);
-            font-size: 0.82rem;
-            font-weight: 700;
-            cursor: pointer;
-            white-space: nowrap;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 5px;
-            transition: filter 0.15s ease, transform 0.1s ease;
-            flex-shrink: 0;
-        }
-        .pb-qc-submit:hover {
-            filter: brightness(0.92);
-        }
-        .pb-qc-submit:active {
-            transform: scale(0.98);
-        }
-        .pb-qc-error {
-            display: none;
-            margin-top: 5px;
-            font-size: 0.74rem;
-            font-weight: 600;
-            color: #dc2626;
-        }
-        .pb-qc-error.is-visible {
-            display: block;
-        }
-
-        /* Area Kamera Scan QR (Muncul di atas tombol saat aktif) */
-        .pb-qc-cam-box {
-            display: none;
-            margin-bottom: 12px;
-            background: #0f172a;
-            border: 1px solid #334155;
-            border-radius: 14px;
-            overflow: hidden;
-            color: #f8fafc;
-        }
-        .pb-qc-cam-box.is-open {
-            display: block;
-        }
-        .pb-qc-cam-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 9px 12px;
-            background: #1e293b;
-            border-bottom: 1px solid #334155;
-            font-size: 0.78rem;
-            font-weight: 700;
-        }
-        .pb-qc-cam-viewport {
+        /* =========================================================
+           HERO BANNER FULL-BLEED DENGAN OVERLAY TEAL-SLATE & TEKS RATA KIRI
+           (SERAGAM DI PC, LAPTOP, TABLET, ANDROID & iOS)
+           ========================================================= */
+        .pb-body .pb-hero {
             position: relative;
-            width: 100%;
-            aspect-ratio: 4 / 3;
-            max-height: 300px;
-            background: #020617;
+            overflow: hidden;
+            background: linear-gradient(135deg, var(--pb-utama, <?= esc($warnaUtama) ?>) 0%, #0f172a 100%);
+            color: #ffffff;
+            min-height: 470px;
             display: flex;
             align-items: center;
-            justify-content: center;
-            overflow: hidden;
+            padding: 4.25rem 0 5.5rem;
         }
-        .pb-qc-cam-viewport video {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
+        .pb-body .pb-hero-bg {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-height: none !important;
+            object-fit: cover !important;
+            object-position: center center !important;
+            opacity: 1 !important;
             display: block;
+            z-index: 0;
         }
-        .pb-qc-cam-reticle {
-            position: absolute;
-            width: 175px;
-            height: 175px;
-            border: 2px solid rgba(45, 212, 191, 0.85);
-            border-radius: 16px;
-            box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.42);
-            pointer-events: none;
-        }
-        .pb-qc-cam-reticle::after {
+        .pb-body .pb-hero::before {
             content: '';
             position: absolute;
-            left: 10px;
-            right: 10px;
-            top: 50%;
-            height: 2px;
-            background: #2dd4bf;
-            box-shadow: 0 0 8px #2dd4bf;
-            animation: pbQrScanLine 2s ease-in-out infinite;
+            inset: 0;
+            z-index: 1;
+            display: block !important;
+            background: linear-gradient(
+                135deg,
+                rgba(var(--pb-utama-rgb, <?= esc($warnaUtamaRgb) ?>), 0.78) 0%,
+                rgba(15, 23, 42, 0.74) 100%
+            );
+            pointer-events: none;
         }
-        @keyframes pbQrScanLine {
-            0%, 100% { transform: translateY(-68px); opacity: 0.65; }
-            50% { transform: translateY(68px); opacity: 1; }
+        .pb-body .pb-hero::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            background: radial-gradient(circle at 85% 18%, rgba(255, 255, 255, 0.08), transparent 52%);
+            pointer-events: none;
         }
-        .pb-qc-cam-status {
-            padding: 9px 12px;
-            font-size: 0.76rem;
-            line-height: 1.45;
-            color: #cbd5e1;
-            background: #0f172a;
-            text-align: center;
+        .pb-body .pb-hero-container {
+            position: relative;
+            z-index: 2;
+            width: 100%;
         }
-        .pb-qc-cam-status.is-error {
-            background: #450a0a;
-            color: #fecaca;
+        .pb-body .pb-hero-inner {
+            position: relative;
+            z-index: 2;
+            max-width: 720px;
+            margin: 0;
+            text-align: left;
         }
-        .pb-qc-cam-status.is-success {
-            background: #064e3b;
-            color: #a7f3d0;
+        .pb-body .pb-hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            font-size: 0.8rem;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+            color: #f8fafc;
+            margin-bottom: 1.05rem;
+        }
+        .pb-body .pb-hero-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+            flex-shrink: 0;
+        }
+        .pb-body .pb-hero-inner h1 {
+            margin: 0 0 0.85rem;
+            font-size: clamp(1.55rem, 3.6vw, 2.65rem);
+            font-weight: 800;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+        }
+        .pb-body .pb-hero-desc {
+            margin: 0;
+            max-width: 62ch;
+            font-size: clamp(0.92rem, 1.45vw, 1.05rem);
+            line-height: 1.62;
+            color: rgba(255, 255, 255, 0.92);
+        }
+        .pb-body .pb-hero-btns {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 0.75rem;
+            margin-top: 1.45rem;
+        }
+        .pb-body .pb-hero-btns .pb-btn {
+            padding: 0.72rem 1.35rem;
+            font-size: 0.9rem;
+            border-radius: 10px;
+        }
+        .pb-body .pb-hero-btns .pb-btn-glass {
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.36);
+            color: #ffffff !important;
             font-weight: 700;
+            text-decoration: none;
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            transition: background-color 0.18s ease, transform 0.18s ease;
         }
-
-        /* 2 Tombol QR Paling Bawah */
-        .pb-qc-qr-actions {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 9px;
-            margin-top: 13px;
-            padding-top: 12px;
-            border-top: 1px dashed #cbd5e1;
+        .pb-body .pb-hero-btns .pb-btn-glass:hover {
+            background: rgba(255, 255, 255, 0.22);
+            transform: translateY(-1px);
         }
-        .pb-qc-qr-actions.is-scanning {
-            margin-top: 0;
-            padding-top: 0;
-            border-top: none;
-        }
-        @media (max-width: 400px) {
-            .pb-qc-qr-actions {
-                grid-template-columns: 1fr;
+        @media (max-width: 991.98px) {
+            .pb-body .pb-hero {
+                min-height: 390px;
+                padding: 3.15rem 0 4.35rem;
             }
         }
-        .pb-qc-qr-btn {
-            height: 42px;
-            padding: 0 12px;
+        @media (max-width: 575.98px) {
+            .pb-body .pb-hero {
+                min-height: 340px;
+                padding: 2.35rem 0 3.65rem;
+            }
+            .pb-body .pb-hero-badge {
+                font-size: 0.74rem;
+                padding: 5px 12px;
+                margin-bottom: 0.85rem;
+            }
+            .pb-body .pb-hero-inner h1 {
+                font-size: clamp(1.35rem, 6.2vw, 1.75rem);
+                margin-bottom: 0.65rem;
+            }
+            .pb-body .pb-hero-desc {
+                font-size: 0.86rem;
+                line-height: 1.55;
+            }
+            .pb-body .pb-hero-btns {
+                gap: 0.55rem;
+                margin-top: 1.15rem;
+            }
+            .pb-body .pb-hero-btns .pb-btn {
+                padding: 0.6rem 0.95rem;
+                font-size: 0.82rem;
+            }
+        }
+
+        /* =========================================================
+           MENU CEPAT SEJAJAR & RINGKAS (CEK IDENTITAS, BANSOS, SURAT)
+           SELALU 1 BARIS BERDERET DI PC, TABLET, ANDROID & iOS
+           ========================================================= */
+        .pb-quickbar-wrap {
+            position: relative;
+            z-index: 10;
+            margin-top: -2rem;
+            padding-bottom: 0.5rem;
+        }
+        .pb-quickbar-grid {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
+            gap: 0.85rem;
+            align-items: stretch;
+        }
+        .pb-quickbar-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.78rem 1rem;
+            background: #ffffff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+            text-decoration: none;
+            color: #0f172a;
+            min-width: 0;
+            touch-action: manipulation;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .pb-quickbar-item:hover {
+            transform: translateY(-3px);
+            border-color: var(--pb-utama, <?= esc($warnaUtama) ?>);
+            box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
+        }
+        .pb-quickbar-ico {
+            width: 38px;
+            height: 38px;
             border-radius: 10px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: transform 0.2s ease;
+        }
+        .pb-quickbar-item:hover .pb-quickbar-ico {
+            transform: scale(1.06);
+        }
+        .pb-quickbar-ico.is-id {
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+        }
+        .pb-quickbar-ico.is-bansos {
+            background: #fffbeb;
+            color: #b45309;
+            border: 1px solid #fde68a;
+        }
+        .pb-quickbar-ico.is-surat {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+        .pb-quickbar-info {
+            min-width: 0;
+            flex: 1;
+        }
+        .pb-quickbar-title {
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pb-quickbar-sub {
+            font-size: 0.74rem;
+            color: #64748b;
+            line-height: 1.3;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pb-quickbar-arrow {
+            width: 24px;
+            height: 24px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #475569;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 7px;
-            transition: all 0.16s ease;
-            border: 1.5px solid transparent;
+            font-weight: 800;
+            font-size: 0.78rem;
+            flex-shrink: 0;
+            transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
         }
-        .pb-qc-qr-btn-scan {
-            background: #0f172a;
-            color: #ffffff;
-            border-color: #0f172a;
-        }
-        .pb-qc-qr-btn-scan:hover {
-            background: #1e293b;
-        }
-        .pb-qc-qr-btn-scan.is-active-close {
-            background: #dc2626;
-            border-color: #dc2626;
-            color: #ffffff;
-        }
-        .pb-qc-qr-btn-scan.is-active-close:hover {
-            background: #b91c1c;
-        }
-        .pb-qc-qr-btn-upload {
-            background: #ffffff;
-            color: #0f172a;
-            border-color: #cbd5e1;
-        }
-        .pb-qc-qr-btn-upload:hover {
-            background: #f1f5f9;
-            border-color: #94a3b8;
-        }
-        .pb-qc-upload-feedback {
-            display: none;
-            margin-top: 9px;
-            padding: 8px 11px;
-            border-radius: 9px;
-            font-size: 0.76rem;
-            font-weight: 600;
-            line-height: 1.4;
-        }
-        .pb-qc-upload-feedback.is-error {
-            display: block;
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            color: #b91c1c;
-        }
-        .pb-qc-upload-feedback.is-success {
-            display: block;
-            background: #f0fdf4;
-            border: 1px solid #bbf7d0;
-            color: #15803d;
+        .pb-quickbar-item:hover .pb-quickbar-arrow {
+            background: var(--pb-utama, <?= esc($warnaUtama) ?>);
+            color: var(--pb-utama-teks, <?= esc($teksUtamaKontras) ?>);
+            transform: translateX(2px);
         }
 
-        /* Ucapan Berita Duka Cita Warga (Sinkron Mutasi Penduduk 7 Hari) */
+        /* Penyesuaian Mobile (Android & iOS < 768px): Tetap 1 Baris Sejajar, Ringkas & Mudah Diketuk */
+        @media (max-width: 767.98px) {
+            .pb-quickbar-wrap {
+                margin-top: -1.45rem;
+            }
+            .pb-quickbar-grid {
+                gap: 0.45rem;
+            }
+            .pb-quickbar-item {
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 0.62rem 0.35rem;
+                gap: 0.38rem;
+                border-radius: 12px;
+            }
+            .pb-quickbar-ico {
+                width: 32px;
+                height: 32px;
+                border-radius: 9px;
+            }
+            .pb-quickbar-ico svg {
+                width: 17px;
+                height: 17px;
+            }
+            .pb-quickbar-info {
+                width: 100%;
+            }
+            .pb-quickbar-title {
+                font-size: 0.73rem;
+                line-height: 1.2;
+                white-space: normal;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+            }
+            .pb-quickbar-sub,
+            .pb-quickbar-arrow {
+                display: none;
+            }
+        }
+
+        /* =========================================================
+           UCAPAN BERITA DUKA CITA (RINGKAS, TENANG & ELEGAN)
+           ========================================================= */
         .pb-duka-banner-wrap {
-            padding: 20px 0 0;
+            padding: 1rem 0 0;
         }
         .pb-duka-banner-card {
             background: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-left: 5px solid #0f172a;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #334155;
             border-radius: 14px;
-            padding: 16px 20px;
-            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+            padding: 0.95rem 1.15rem;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
         }
         .pb-duka-banner-head {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
+            gap: 6px 12px;
+            margin-bottom: 0.65rem;
+        }
+        .pb-duka-head-left {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
             gap: 8px;
-            margin-bottom: 10px;
         }
         .pb-duka-banner-badge {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            background: #0f172a;
+            gap: 5px;
+            background: #1e293b;
             color: #ffffff;
-            font-size: 0.75rem;
+            font-size: 0.72rem;
             font-weight: 700;
-            letter-spacing: 0.04em;
-            padding: 4px 10px;
+            letter-spacing: 0.03em;
+            padding: 3px 10px;
             border-radius: 999px;
+        }
+        .pb-duka-subtext {
+            font-size: 0.82rem;
+            color: #475569;
+            font-weight: 500;
+        }
+        .pb-duka-arab {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-style: italic;
         }
         .pb-duka-banner-list {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 10px;
-            margin: 10px 0;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 0.55rem;
         }
         .pb-duka-item-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 10px;
-            padding: 11px 14px;
+            padding: 0.55rem 0.8rem;
+        }
+        .pb-duka-item-info {
+            min-width: 0;
         }
         .pb-duka-item-nama {
-            font-weight: 800;
-            font-size: 0.96rem;
+            font-weight: 700;
+            font-size: 0.88rem;
             color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .pb-duka-item-alamat {
-            font-size: 0.83rem;
-            color: #334155;
-            margin-top: 2px;
-            font-weight: 600;
-        }
-        .pb-duka-item-tgl {
             font-size: 0.76rem;
             color: #64748b;
-            margin-top: 3px;
+            margin-top: 1px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pb-duka-item-tgl {
+            font-size: 0.73rem;
+            font-weight: 700;
+            color: #334155;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            padding: 3px 8px;
+            border-radius: 7px;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
-        /* Modal Popup Banner Sambutan Portal Publik */
+        /* =========================================================
+           STATISTIK KEPENDUDUKAN 4 KOLOM (TOTAL KK, TOTAL JIWA, L, P)
+           ========================================================= */
+        .pb-stat-grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
+        }
+        @media (max-width: 991.98px) {
+            .pb-stat-grid-4 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.8rem;
+            }
+        }
+        .pb-stat-box {
+            position: relative;
+            overflow: hidden;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 1.2rem 1.15rem;
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .pb-stat-box:hover {
+            transform: translateY(-3px);
+            border-color: var(--pb-utama, <?= esc($warnaUtama) ?>);
+            box-shadow: 0 14px 28px rgba(15, 23, 42, 0.08);
+        }
+        .pb-stat-ico {
+            width: 48px;
+            height: 48px;
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        @media (max-width: 480px) {
+            .pb-stat-box {
+                padding: 0.95rem 0.85rem;
+                gap: 0.65rem;
+            }
+            .pb-stat-ico {
+                width: 40px;
+                height: 40px;
+                border-radius: 11px;
+            }
+            .pb-stat-ico svg {
+                width: 20px;
+                height: 20px;
+            }
+        }
+        .pb-stat-ico.c-kk {
+            background: #f0fdfa;
+            color: #0f766e;
+            border: 1px solid #ccfbf1;
+        }
+        .pb-stat-ico.c-jiwa {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #dbeafe;
+        }
+        .pb-stat-ico.c-lk {
+            background: #ecfeff;
+            color: #0e7490;
+            border: 1px solid #cffafe;
+        }
+        .pb-stat-ico.c-pr {
+            background: #fdf2f8;
+            color: #be185d;
+            border: 1px solid #fce7f3;
+        }
+        .pb-stat-content {
+            min-width: 0;
+        }
+        .pb-stat-box .pb-stat-num {
+            font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+            font-weight: 800;
+            line-height: 1.15;
+            color: #0f172a;
+            letter-spacing: -0.02em;
+        }
+        .pb-stat-box .pb-stat-lbl {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #64748b;
+            margin-top: 0.2rem;
+        }
+
+        /* =========================================================
+           PROGRAM BANSOS & JUMLAH PENERIMA (DI BAWAH KARTU STATISTIK)
+           ========================================================= */
+        .pb-bansos-stat-wrap {
+            margin-top: 1.35rem;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            padding: 1.25rem;
+            box-shadow: 0 6px 22px rgba(15, 23, 42, 0.04);
+        }
+        .pb-bansos-stat-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            padding-bottom: 0.9rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .pb-bansos-stat-title-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.55rem;
+        }
+        .pb-bansos-stat-title {
+            margin: 0;
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .pb-bansos-total-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #b45309;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+        .pb-bansos-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.85rem;
+        }
+        @media (max-width: 1099.98px) {
+            .pb-bansos-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 767.98px) {
+            .pb-bansos-stat-wrap {
+                padding: 1rem;
+            }
+            .pb-bansos-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.65rem;
+            }
+        }
+        .pb-bansos-item-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 13px;
+            padding: 0.9rem 0.95rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 0.55rem;
+            transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+        }
+        .pb-bansos-item-card:hover {
+            transform: translateY(-2px);
+            background: #ffffff;
+            border-color: var(--pb-utama, <?= esc($warnaUtama) ?>);
+        }
+        .pb-bansos-prog-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .pb-bansos-prog-name {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #1e293b;
+            line-height: 1.35;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .pb-bansos-prog-kode {
+            font-size: 0.68rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: #e2e8f0;
+            color: #334155;
+            flex-shrink: 0;
+        }
+        .pb-bansos-prog-count-row {
+            display: flex;
+            align-items: baseline;
+            gap: 0.35rem;
+        }
+        .pb-bansos-prog-num {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: var(--pb-utama, <?= esc($warnaUtama) ?>);
+            line-height: 1.1;
+        }
+        .pb-bansos-prog-unit {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #64748b;
+        }
+        .pb-bansos-bar-track {
+            width: 100%;
+            height: 5px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .pb-bansos-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: var(--pb-utama, <?= esc($warnaUtama) ?>);
+        }
+
+        /* =========================================================
+           KARTU BERITA & UMKM MODERN DENGAN GAMBAR SAMPUL
+           ========================================================= */
+        .pb-showcase-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1.35rem;
+        }
+        @media (max-width: 991.98px) {
+            .pb-showcase-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 1rem;
+            }
+        }
+        @media (max-width: 639.98px) {
+            .pb-showcase-grid {
+                grid-template-columns: 1fr;
+                gap: 1rem;
+            }
+        }
+        .pb-media-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+            transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease;
+        }
+        .pb-media-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(15, 118, 110, 0.45);
+            box-shadow: 0 20px 38px rgba(15, 23, 42, 0.11);
+        }
+        .pb-cover-link {
+            position: relative;
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+            overflow: hidden;
+            text-decoration: none;
+        }
+        .pb-cover-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center;
+            display: block;
+            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .pb-media-card:hover .pb-cover-img {
+            transform: scale(1.06);
+        }
+        .pb-cover-fallback {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            background: linear-gradient(135deg, #0f172a 0%, var(--pb-utama, <?= esc($warnaUtama) ?>) 100%);
+            color: #ffffff;
+            padding: 1rem;
+            text-align: center;
+        }
+        .pb-cover-fallback span {
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            opacity: 0.9;
+        }
+        .pb-cover-badge {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            z-index: 2;
+            padding: 5px 11px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            max-width: calc(100% - 24px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pb-cover-badge.is-umkm {
+            background: var(--pb-utama, <?= esc($warnaUtama) ?>);
+            color: var(--pb-utama-teks, <?= esc($teksUtamaKontras) ?>);
+        }
+        .pb-media-body {
+            padding: 1.2rem 1.25rem 1.3rem;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+        .pb-media-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #64748b;
+            margin-bottom: 0.55rem;
+        }
+        .pb-media-title {
+            margin: 0 0 0.55rem;
+            font-size: 1.06rem;
+            font-weight: 800;
+            line-height: 1.38;
+            color: #0f172a;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .pb-media-title a {
+            color: inherit;
+            text-decoration: none;
+            transition: color 0.18s ease;
+        }
+        .pb-media-title a:hover {
+            color: var(--pb-utama, <?= esc($warnaUtama) ?>);
+        }
+        .pb-media-excerpt {
+            margin: 0 0 1.1rem;
+            font-size: 0.86rem;
+            line-height: 1.6;
+            color: #475569;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            flex: 1;
+        }
+        .pb-media-foot {
+            padding-top: 0.85rem;
+            border-top: 1px solid #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+        .pb-media-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--pb-utama, <?= esc($warnaUtama) ?>);
+            text-decoration: none;
+            transition: gap 0.18s ease, filter 0.18s ease;
+        }
+        .pb-media-link:hover {
+            gap: 10px;
+            filter: brightness(0.85);
+        }
+        .pb-umkm-owner {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #64748b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 52%;
+        }
+
+        /* =========================================================
+           MODAL POPUP BANNER SAMBUTAN PORTAL PUBLIK
+           ========================================================= */
         .pb-welcome-overlay {
             position: fixed;
             inset: 0;
             z-index: 99999;
             background: rgba(15, 23, 42, 0.72);
             backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1083,7 +1690,7 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
         }
     </style>
 </head>
-<body class="pb-body" style="--pb-utama: <?= esc($warnaUtama) ?>; --pb-aksen: <?= esc($warnaAksen) ?>; --pb-utama-teks: <?= esc($teksUtamaKontras) ?>; --pb-aksen-teks: <?= esc($teksAksenKontras) ?>;">
+<body class="pb-body" style="--pb-utama: <?= esc($warnaUtama) ?>; --pb-utama-rgb: <?= esc($warnaUtamaRgb) ?>; --pb-aksen: <?= esc($warnaAksen) ?>; --pb-utama-teks: <?= esc($teksUtamaKontras) ?>; --pb-aksen-teks: <?= esc($teksAksenKontras) ?>;">
 
 <?php if ($modePemeliharaan): ?>
     <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem;text-align:center;background:#0f172a;color:#fff;">
@@ -1262,13 +1869,14 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
     </div>
 </aside>
 
-<!-- Hero Banner + Layanan Cepat -->
-<section class="pb-hero">
+<!-- Hero Banner (Latar Penuh di Balik Teks pada PC & Mobile) -->
+<section class="pb-hero <?= $urlHero !== '' ? 'has-banner-img' : '' ?>">
     <?php if ($urlHero !== ''): ?>
-        <img src="<?= esc($urlHero) ?>" alt="<?= esc($desaLengkap) ?>" class="pb-hero-bg">
+        <img src="<?= esc($urlHero) ?>" alt="Banner <?= esc($desaLengkap) ?>" class="pb-hero-bg">
     <?php endif; ?>
-    <div class="pb-container pb-hero-grid">
-        <div>
+
+    <div class="pb-container pb-hero-container">
+        <div class="pb-hero-inner">
             <?php if (trim($set('hero_badge')) !== ''): ?>
                 <div class="pb-hero-badge">
                     <span class="pb-hero-dot"></span>
@@ -1292,342 +1900,306 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
                 <?php endif; ?>
             </div>
         </div>
+    </div>
+</section>
 
-        <!-- Layanan Cepat (3 Form + 2 Tombol QR) -->
-        <div class="pb-qc-card" id="pbLayananCepatCard">
-            <div class="pb-qc-head">
-                <h2 class="pb-qc-title">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="color:var(--pb-utama);">
-                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                    </svg>
-                    <span>Layanan Cepat</span>
-                </h2>
-                <span class="pb-qc-pill">Verifikasi Mandiri</span>
-            </div>
-
-            <!-- 3 Form Layanan Cepat -->
-            <div class="pb-qc-forms" id="pbFormWrapperLayanan">
-                <!-- 1. Form Cek Identitas Kependudukan -->
-                <form action="<?= site_url('cek-penduduk') ?>" method="get" class="pb-qc-item pb-qc-nik-form" novalidate>
-                    <div class="pb-qc-label-row">
-                        <label for="pbInputCekPenduduk" class="pb-qc-label">
-                            <span class="pb-qc-num">1</span>
-                            <span>Cek Identitas Kependudukan</span>
-                        </label>
-                        <span class="pb-qc-badge" id="pbBadgeCekPenduduk">NIK / KK Otomatis</span>
+<!-- Baris Menu Akses Cepat Sejajar: Cek Identitas, Cek Bansos & Cek Keaslian Surat -->
+<section class="pb-quickbar-wrap" aria-label="Menu Layanan Publik">
+    <div class="pb-container">
+        <div class="pb-quickbar-grid">
+            <?php if ($modulAktif('cek_penduduk')): ?>
+                <a href="<?= site_url('cek-penduduk') ?>" class="pb-quickbar-item">
+                    <div class="pb-quickbar-ico is-id" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                            <circle cx="8" cy="12" r="2.2"></circle>
+                            <path d="M14 10h4"></path>
+                            <path d="M14 14h4"></path>
+                        </svg>
                     </div>
-                    <div class="pb-qc-input-group">
-                        <input
-                            type="text"
-                            id="pbInputCekPenduduk"
-                            name="nik"
-                            class="pb-qc-input pb-qc-auto-nik"
-                            data-badge="pbBadgeCekPenduduk"
-                            data-error="pbErrCekPenduduk"
-                            placeholder="Ketik 16 digit NIK / No. KK"
-                            inputmode="numeric"
-                            autocomplete="off"
-                            maxlength="16"
-                            required
-                        >
-                        <button type="submit" class="pb-qc-submit">Cek</button>
+                    <div class="pb-quickbar-info">
+                        <div class="pb-quickbar-title">Cek Identitas</div>
+                        <div class="pb-quickbar-sub">Periksa status data penduduk via NIK</div>
                     </div>
-                    <div class="pb-qc-error" id="pbErrCekPenduduk">Masukkan tepat 16 digit angka NIK atau No. KK.</div>
-                </form>
+                    <span class="pb-quickbar-arrow" aria-hidden="true">→</span>
+                </a>
+            <?php endif; ?>
 
-                <!-- 2. Form Cek Bansos -->
-                <form action="<?= site_url('cek-bansos') ?>" method="get" class="pb-qc-item pb-qc-nik-form" novalidate>
-                    <div class="pb-qc-label-row">
-                        <label for="pbInputCekBansos" class="pb-qc-label">
-                            <span class="pb-qc-num">2</span>
-                            <span>Cek Penerima Bansos</span>
-                        </label>
-                        <span class="pb-qc-badge" id="pbBadgeCekBansos">NIK / KK Otomatis</span>
+            <?php if ($modulAktif('cek_bansos')): ?>
+                <a href="<?= site_url('cek-bansos') ?>" class="pb-quickbar-item">
+                    <div class="pb-quickbar-ico is-bansos" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                        </svg>
                     </div>
-                    <div class="pb-qc-input-group">
-                        <input
-                            type="text"
-                            id="pbInputCekBansos"
-                            name="nik"
-                            class="pb-qc-input pb-qc-auto-nik"
-                            data-badge="pbBadgeCekBansos"
-                            data-error="pbErrCekBansos"
-                            placeholder="Ketik 16 digit NIK / No. KK"
-                            inputmode="numeric"
-                            autocomplete="off"
-                            maxlength="16"
-                            required
-                        >
-                        <button type="submit" class="pb-qc-submit">Cek</button>
+                    <div class="pb-quickbar-info">
+                        <div class="pb-quickbar-title">Cek Bansos</div>
+                        <div class="pb-quickbar-sub">Cek penerima bantuan sosial warga</div>
                     </div>
-                    <div class="pb-qc-error" id="pbErrCekBansos">Masukkan tepat 16 digit angka NIK atau No. KK.</div>
-                </form>
+                    <span class="pb-quickbar-arrow" aria-hidden="true">→</span>
+                </a>
+            <?php endif; ?>
 
-                <!-- 3. Form Verifikasi Keaslian Surat -->
-                <form action="<?= site_url('verifikasi-surat') ?>" method="get" class="pb-qc-item" id="pbFormVerifikasiSurat" novalidate>
-                    <div class="pb-qc-label-row">
-                        <label for="pbInputKodeSurat" class="pb-qc-label">
-                            <span class="pb-qc-num">3</span>
-                            <span>Verifikasi Keaslian Surat</span>
-                        </label>
-                        <span class="pb-qc-badge">Kode Surat</span>
+            <?php if ($modulAktif('verifikasi_surat')): ?>
+                <a href="<?= site_url('verifikasi-surat') ?>" class="pb-quickbar-item">
+                    <div class="pb-quickbar-ico is-surat" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <polyline points="9 12 11 14 15 10"></polyline>
+                        </svg>
                     </div>
-                    <div class="pb-qc-input-group">
-                        <input
-                            type="text"
-                            id="pbInputKodeSurat"
-                            name="kode"
-                            class="pb-qc-input"
-                            placeholder="Masukkan kode verifikasi surat"
-                            autocomplete="off"
-                            required
-                        >
-                        <button type="submit" class="pb-qc-submit">Verifikasi</button>
+                    <div class="pb-quickbar-info">
+                        <div class="pb-quickbar-title">Cek Keaslian Surat</div>
+                        <div class="pb-quickbar-sub">Validasi QR / kode surat resmi</div>
                     </div>
-                    <div class="pb-qc-error" id="pbErrKodeSurat">Silakan isi kode verifikasi yang tertera pada surat.</div>
-                </form>
-            </div>
-
-            <!-- Kamera Scan QR Langsung (Muncul di atas tombol saat aktif) -->
-            <div class="pb-qc-cam-box" id="pbQrCameraBox" aria-live="polite">
-                <div class="pb-qc-cam-head">
-                    <span>📷 Kamera Scan QR Surat</span>
-                    <span id="pbQrCamModeLabel" style="font-size:0.7rem;color:#5eead4;">Kamera Aktif</span>
-                </div>
-                <div class="pb-qc-cam-viewport" id="pbQrCameraViewport">
-                    <video id="pbQrVideo" playsinline autoplay muted></video>
-                    <div class="pb-qc-cam-reticle" aria-hidden="true"></div>
-                </div>
-                <div class="pb-qc-cam-status" id="pbQrCamStatus">
-                    Arahkan kotak hijau tepat ke kode QR pada dokumen surat resmi.
-                </div>
-            </div>
-
-            <!-- 2 Tombol Paling Bawah: Scan QR Surat & Upload QR Surat -->
-            <div class="pb-qc-qr-actions" id="pbQrActionsRow">
-                <button type="button" class="pb-qc-qr-btn pb-qc-qr-btn-scan" id="pbBtnScanQr" aria-expanded="false">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" id="pbIconScanQr">
-                        <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
-                        <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
-                        <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
-                        <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
-                        <rect x="7" y="7" width="10" height="10" rx="1"></rect>
-                    </svg>
-                    <span id="pbLabelScanQr">Scan QR Surat</span>
-                </button>
-
-                <button type="button" class="pb-qc-qr-btn pb-qc-qr-btn-upload" id="pbBtnUploadQr">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="17 8 12 3 7 8"></polyline>
-                        <line x1="12" y1="3" x2="12" y2="15"></line>
-                    </svg>
-                    <span id="pbLabelUploadQr">Upload QR Surat</span>
-                </button>
-                <input type="file" id="pbInputUploadQr" accept="image/*" hidden>
-            </div>
-
-            <div class="pb-qc-upload-feedback" id="pbUploadQrFeedback" role="alert"></div>
+                    <span class="pb-quickbar-arrow" aria-hidden="true">→</span>
+                </a>
+            <?php endif; ?>
         </div>
     </div>
 </section>
 
-<!-- Ucapan Berita Duka Cita Warga (Sinkron Mutasi Penduduk Selama 7 Hari) -->
+<!-- Ucapan Berita Duka Cita Warga (Tampilan Simpel & Ringkas) -->
 <?php if (! empty($daftarDuka7Hari)): ?>
     <section class="pb-duka-banner-wrap" aria-label="Ucapan Berita Duka Cita">
         <div class="pb-container">
             <div class="pb-duka-banner-card">
                 <div class="pb-duka-banner-head">
-                    <span class="pb-duka-banner-badge">🕊️ BERITA DUKA CITA <?= esc(strtoupper($sebutanDesa)) ?></span>
-                    <span style="font-size:0.78rem;color:#64748b;font-weight:600;">Innalillahi wa inna ilaihi raji'un</span>
+                    <div class="pb-duka-head-left">
+                        <span class="pb-duka-banner-badge">🕊️ Berita Duka Cita</span>
+                        <span class="pb-duka-subtext">Turut berdukacita atas berpulangnya warga <?= esc($desaLengkap) ?>:</span>
+                    </div>
+                    <span class="pb-duka-arab">Innalillahi wa inna ilaihi raji'un</span>
                 </div>
-
-                <p style="margin:0;font-size:0.9rem;line-height:1.6;color:#1e293b;">
-                    Pemerintah dan segenap masyarakat <strong><?= esc($desaLengkap) ?></strong> turut berbelasungkawa yang sedalam-dalamnya atas berpulangnya warga kami:
-                </p>
 
                 <div class="pb-duka-banner-list">
                     <?php foreach ($daftarDuka7Hari as $duka): ?>
                         <div class="pb-duka-item-box">
-                            <div class="pb-duka-item-nama"><?= esc($duka['nama']) ?></div>
-                            <div class="pb-duka-item-alamat">Alamat: <?= esc($duka['alamat']) ?></div>
-                            <div class="pb-duka-item-tgl">Tanggal Meninggal: <?= esc($duka['tanggal']) ?></div>
+                            <div class="pb-duka-item-info">
+                                <div class="pb-duka-item-nama"><?= esc($duka['nama']) ?></div>
+                                <div class="pb-duka-item-alamat"><?= esc($duka['alamat']) ?></div>
+                            </div>
+                            <span class="pb-duka-item-tgl"><?= esc($duka['tanggal']) ?></span>
                         </div>
                     <?php endforeach; ?>
                 </div>
-
-                <p style="margin:0;font-size:0.84rem;color:#475569;">
-                    Semoga almarhum/almarhumah diampuni segala dosanya, diterima amal ibadahnya, serta keluarga yang ditinggalkan diberikan ketabahan dan kekuatan.
-                </p>
             </div>
         </div>
     </section>
 <?php endif; ?>
 
-<!-- Statistik Kependudukan Utama -->
+<!-- Statistik Kependudukan & Program Bansos -->
 <?php if ($modulAktif('statistik', true) && ! empty($statistik)): ?>
     <section class="pb-sec">
         <div class="pb-container">
             <div class="pb-sec-head">
                 <div>
                     <h2 class="pb-sec-title">Data Kependudukan <?= esc($desaLengkap) ?></h2>
-                    <p class="pb-sec-sub">Ringkasan data kependudukan utama yang tersinkronisasi dengan sistem administrasi.</p>
+                    <p class="pb-sec-sub">Rekapitulasi jumlah Kepala Keluarga, penduduk aktif, dan program bantuan sosial.</p>
                 </div>
                 <a href="<?= site_url('statistik') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Detail Statistik →</a>
             </div>
 
-            <div class="pb-stat-grid">
-                <?php if ($set('stat_tampil_penduduk', '1') === '1'): ?>
-                    <div class="pb-stat-card">
-                        <div class="pb-stat-num" data-target="<?= (int) ($statistik['total_penduduk'] ?? 0) ?>">
-                            <?= number_format((int) ($statistik['total_penduduk'] ?? 0), 0, ',', '.') ?>
-                        </div>
-                        <div class="pb-stat-lbl">Total Penduduk Aktif</div>
+            <div class="pb-stat-grid-4">
+                <div class="pb-stat-box">
+                    <div class="pb-stat-ico c-kk" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                        </svg>
                     </div>
-                <?php endif; ?>
-
-                <?php if ($set('stat_tampil_kk', '1') === '1'): ?>
-                    <div class="pb-stat-card">
+                    <div class="pb-stat-content">
                         <div class="pb-stat-num" data-target="<?= (int) ($statistik['total_kk'] ?? 0) ?>">
                             <?= number_format((int) ($statistik['total_kk'] ?? 0), 0, ',', '.') ?>
                         </div>
-                        <div class="pb-stat-lbl">Kepala Keluarga (KK)</div>
+                        <div class="pb-stat-lbl">Total KK</div>
                     </div>
-                <?php endif; ?>
+                </div>
 
-                <?php if ($set('stat_tampil_gender', '1') === '1'): ?>
-                    <div class="pb-stat-card">
+                <div class="pb-stat-box">
+                    <div class="pb-stat-ico c-jiwa" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                        </svg>
+                    </div>
+                    <div class="pb-stat-content">
+                        <div class="pb-stat-num" data-target="<?= (int) ($statistik['total_penduduk'] ?? 0) ?>">
+                            <?= number_format((int) ($statistik['total_penduduk'] ?? 0), 0, ',', '.') ?>
+                        </div>
+                        <div class="pb-stat-lbl">Total Jiwa</div>
+                    </div>
+                </div>
+
+                <div class="pb-stat-box">
+                    <div class="pb-stat-ico c-lk" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="10" cy="14" r="5"></circle>
+                            <line x1="19" y1="5" x2="13.6" y2="10.4"></line>
+                            <polyline points="15 5 19 5 19 9"></polyline>
+                        </svg>
+                    </div>
+                    <div class="pb-stat-content">
                         <div class="pb-stat-num" data-target="<?= (int) ($statistik['laki_laki'] ?? 0) ?>">
                             <?= number_format((int) ($statistik['laki_laki'] ?? 0), 0, ',', '.') ?>
                         </div>
-                        <div class="pb-stat-lbl">Penduduk Laki-Laki</div>
+                        <div class="pb-stat-lbl">Laki-Laki</div>
                     </div>
-                    <div class="pb-stat-card">
+                </div>
+
+                <div class="pb-stat-box">
+                    <div class="pb-stat-ico c-pr" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="9" r="5"></circle>
+                            <line x1="12" y1="14" x2="12" y2="21"></line>
+                            <line x1="9" y1="18" x2="15" y2="18"></line>
+                        </svg>
+                    </div>
+                    <div class="pb-stat-content">
                         <div class="pb-stat-num" data-target="<?= (int) ($statistik['perempuan'] ?? 0) ?>">
                             <?= number_format((int) ($statistik['perempuan'] ?? 0), 0, ',', '.') ?>
                         </div>
-                        <div class="pb-stat-lbl">Penduduk Perempuan</div>
+                        <div class="pb-stat-lbl">Perempuan</div>
                     </div>
-                <?php endif; ?>
-
-                <?php if ($set('stat_tampil_dusun', '1') === '1' && isset($statistik['total_dusun'])): ?>
-                    <div class="pb-stat-card">
-                        <div class="pb-stat-num" data-target="<?= (int) ($statistik['total_dusun'] ?? 0) ?>">
-                            <?= number_format((int) ($statistik['total_dusun'] ?? 0), 0, ',', '.') ?>
-                        </div>
-                        <div class="pb-stat-lbl">Wilayah Dusun</div>
-                    </div>
-                <?php endif; ?>
+                </div>
             </div>
+
+            <!-- Program Bansos & Jumlah Penerima Setiap Program -->
+            <?php if (! empty($daftarProgramBansos)): ?>
+                <div class="pb-bansos-stat-wrap">
+                    <div class="pb-bansos-stat-head">
+                        <div class="pb-bansos-stat-title-group">
+                            <h3 class="pb-bansos-stat-title">Program Bantuan Sosial (Bansos)</h3>
+                            <span class="pb-bansos-total-pill">
+                                Total <?= number_format($totalPenerimaBansos, 0, ',', '.') ?> Penerima
+                            </span>
+                        </div>
+                        <?php if ($modulAktif('cek_bansos')): ?>
+                            <a href="<?= site_url('cek-bansos') ?>" class="pb-media-link" style="font-size:0.82rem;">
+                                <span>Cek Penerima Bansos</span>
+                                <span aria-hidden="true">→</span>
+                            </a>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="pb-bansos-grid">
+                        <?php foreach ($daftarProgramBansos as $pbItem): ?>
+                            <?php
+                            $persenBar = $maxPenerimaBansos > 0
+                                ? max(8, min(100, (int) round(($pbItem['jumlah'] / $maxPenerimaBansos) * 100)))
+                                : 0;
+                            if ($pbItem['jumlah'] === 0) {
+                                $persenBar = 0;
+                            }
+                            ?>
+                            <div class="pb-bansos-item-card">
+                                <div class="pb-bansos-prog-top">
+                                    <div class="pb-bansos-prog-name" title="<?= esc($pbItem['nama']) ?>">
+                                        <?= esc($pbItem['nama']) ?>
+                                    </div>
+                                    <?php if ($pbItem['kode'] !== ''): ?>
+                                        <span class="pb-bansos-prog-kode"><?= esc($pbItem['kode']) ?></span>
+                                    <?php endif; ?>
+                                </div>
+
+                                <div>
+                                    <div class="pb-bansos-prog-count-row">
+                                        <span class="pb-bansos-prog-num"><?= number_format($pbItem['jumlah'], 0, ',', '.') ?></span>
+                                        <span class="pb-bansos-prog-unit">Penerima</span>
+                                    </div>
+                                    <div class="pb-bansos-bar-track" style="margin-top:6px;">
+                                        <div class="pb-bansos-bar-fill" style="width: <?= $persenBar ?>%;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
     </section>
 <?php endif; ?>
 
-<!-- Kata Sambutan Pimpinan & Visi Misi -->
-<?php if ($set('sambutan_aktif', '1') === '1'): ?>
-    <section class="pb-sec pb-sec-alt">
-        <div class="pb-container">
-            <div class="pb-sambutan-card">
-                <div class="pb-sambutan-photo">
-                    <?php if ($urlFotoPimpinan !== ''): ?>
-                        <img src="<?= esc($urlFotoPimpinan) ?>" alt="<?= esc($set('sambutan_nama_pimpinan', 'Pimpinan')) ?>" loading="lazy">
-                    <?php else: ?>
-                        <div style="height:100%;min-height:240px;display:flex;align-items:center;justify-content:center;font-size:3.2rem;color:#64748b;">👤</div>
-                    <?php endif; ?>
-                </div>
-
-                <div>
-                    <span class="pb-sambutan-role">
-                        <?= esc($set('sambutan_jabatan_pimpinan', $sebutanDesa === 'Gampong' ? 'Keuchik' : 'Kepala Desa')) ?>
-                    </span>
-                    <h2 style="margin:0.55rem 0 0.85rem;font-size:clamp(1.28rem,2.2vw,1.6rem);font-weight:800;line-height:1.25;">
-                        <?= esc($set('sambutan_judul', 'Kata Sambutan Pimpinan')) ?>
-                    </h2>
-                    <div class="pb-sambutan-isi"><?= nl2br(esc($set('sambutan_isi'))) ?></div>
-
-                    <div style="font-weight:800;font-size:1.02rem;color:var(--pb-teks);margin-top:0.85rem;">
-                        <?= esc(trim($set('sambutan_nama_pimpinan')) !== '' ? $set('sambutan_nama_pimpinan') : 'Pimpinan Pemerintahan ' . $desaLengkap) ?>
-                    </div>
-
-                    <?php if (trim($set('jam_pelayanan_publik')) !== ''): ?>
-                        <div style="margin-top:0.5rem;font-size:0.84rem;color:var(--pb-muted);">
-                            <strong>Jam Pelayanan Kantor:</strong> <?= esc($set('jam_pelayanan_publik')) ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if (trim($set('profil_ringkas_publik')) !== ''): ?>
-                        <div style="margin-top:0.85rem;padding:0.8rem 0.95rem;border-radius:10px;background:#ffffff;border:1px solid var(--pb-border);font-size:0.86rem;line-height:1.6;color:var(--pb-teks-sekunder);">
-                            <?= nl2br(esc($set('profil_ringkas_publik'))) ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if (trim($set('visi_publik')) !== '' || trim($set('misi_publik')) !== ''): ?>
-                        <div class="pb-visimisi-grid">
-                            <?php if (trim($set('visi_publik')) !== ''): ?>
-                                <div class="pb-vm-box">
-                                    <h4>Visi Pemerintahan</h4>
-                                    <p><?= nl2br(esc($set('visi_publik'))) ?></p>
-                                </div>
-                            <?php endif; ?>
-                            <?php if (trim($set('misi_publik')) !== ''): ?>
-                                <div class="pb-vm-box">
-                                    <h4>Misi Pembangunan</h4>
-                                    <p><?= nl2br(esc($set('misi_publik'))) ?></p>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </section>
-<?php endif; ?>
-
-<!-- Berita & Pengumuman Terbaru (3 Item Penting) -->
+<!-- Ringkasan Berita & Pengumuman Terbaru (Dengan Gambar Sampul) -->
 <?php if ($modulAktif('berita', true) && ! empty($beritaBeranda)): ?>
-    <section class="pb-sec">
+    <section class="pb-sec pb-sec-alt">
         <div class="pb-container">
             <div class="pb-sec-head">
                 <div>
                     <h2 class="pb-sec-title">Berita &amp; Pengumuman Terbaru</h2>
-                    <p class="pb-sec-sub">Informasi kegiatan pemerintahan dan pengumuman penting <?= esc($desaLengkap) ?>.</p>
+                    <p class="pb-sec-sub">Informasi kegiatan pemerintahan, pembangunan, dan kabar terkini <?= esc($desaLengkap) ?>.</p>
                 </div>
                 <a href="<?= site_url('berita') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Semua Berita →</a>
             </div>
 
-            <div class="pb-cards-grid">
+            <div class="pb-showcase-grid">
                 <?php foreach ($beritaBeranda as $br): ?>
                     <?php
-                    $urlBrImg = $resolveMedia((string) ($br['gambar'] ?? $br['thumbnail'] ?? $br['foto'] ?? ''), 'uploads/berita');
-                    $slugBr   = trim((string) ($br['slug'] ?? ''));
-                    $linkBr   = $slugBr !== ''
+                    $urlBrImg = trim((string) ($br['url_sampul'] ?? ''));
+                    if ($urlBrImg === '') {
+                        $rawBrImg = (string) ($br['gambar_utama'] ?? $br['gambar_sampul'] ?? $br['sampul'] ?? $br['cover'] ?? $br['gambar'] ?? $br['thumbnail'] ?? $br['foto'] ?? $br['image'] ?? '');
+                        $urlBrImg = $resolveMedia($rawBrImg, ['uploads/berita', 'uploads/berita/sampul', 'uploads']);
+                    }
+                    $slugBr = trim((string) ($br['slug'] ?? ''));
+                    $linkBr = $slugBr !== ''
                         ? site_url('berita/' . $slugBr)
                         : (! empty($br['id']) ? site_url('berita/' . (int) $br['id']) : site_url('berita'));
+                    $katBr  = trim((string) ($br['kategori'] ?? 'Berita ' . $sebutanDesa));
                     ?>
-                    <article class="pb-card">
-                        <a href="<?= esc($linkBr) ?>" class="pb-card-thumb">
+                    <article class="pb-media-card">
+                        <a href="<?= esc($linkBr) ?>" class="pb-cover-link">
+                            <span class="pb-cover-badge"><?= esc($katBr) ?></span>
                             <?php if ($urlBrImg !== ''): ?>
-                                <img src="<?= esc($urlBrImg) ?>" alt="<?= esc((string) ($br['judul'] ?? 'Berita')) ?>" loading="lazy">
+                                <img
+                                    src="<?= esc($urlBrImg) ?>"
+                                    alt="Sampul <?= esc((string) ($br['judul'] ?? 'Berita')) ?>"
+                                    class="pb-cover-img"
+                                    loading="lazy"
+                                    onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';"
+                                >
+                                <div class="pb-cover-fallback" style="display:none;">
+                                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+                                        <path d="M18 14h-8"></path>
+                                        <path d="M15 18h-5"></path>
+                                        <path d="M10 6h8v4h-8V6Z"></path>
+                                    </svg>
+                                    <span><?= esc($desaLengkap) ?></span>
+                                </div>
                             <?php else: ?>
-                                <span>📰</span>
+                                <div class="pb-cover-fallback">
+                                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+                                        <path d="M18 14h-8"></path>
+                                        <path d="M15 18h-5"></path>
+                                        <path d="M10 6h8v4h-8V6Z"></path>
+                                    </svg>
+                                    <span><?= esc($desaLengkap) ?></span>
+                                </div>
                             <?php endif; ?>
                         </a>
-                        <div class="pb-card-body">
-                            <div class="pb-card-meta">
-                                <?= esc($fmtTanggal((string) ($br['tanggal_publikasi'] ?? $br['created_at'] ?? $br['tanggal'] ?? ''))) ?>
-                                <?php if (! empty($br['kategori'])): ?>
-                                    &bull; <?= esc((string) $br['kategori']) ?>
+
+                        <div class="pb-media-body">
+                            <div class="pb-media-meta">
+                                <span>📅 <?= esc($fmtTanggal((string) ($br['tanggal_publikasi'] ?? $br['tanggal_terbit'] ?? $br['created_at'] ?? $br['tanggal'] ?? ''))) ?></span>
+                                <?php if (! empty($br['penulis'])): ?>
+                                    <span>&bull; <?= esc((string) $br['penulis']) ?></span>
                                 <?php endif; ?>
                             </div>
-                            <h3 class="pb-card-title">
+                            <h3 class="pb-media-title">
                                 <a href="<?= esc($linkBr) ?>"><?= esc((string) ($br['judul'] ?? 'Berita')) ?></a>
                             </h3>
-                            <p class="pb-card-excerpt">
-                                <?= esc($potongTeks((string) ($br['ringkasan'] ?? $br['isi'] ?? $br['konten'] ?? ''), 125)) ?>
+                            <p class="pb-media-excerpt">
+                                <?= esc($potongTeks((string) ($br['ringkasan'] ?? $br['konten_html'] ?? $br['isi'] ?? $br['konten'] ?? ''), 135)) ?>
                             </p>
-                            <a href="<?= esc($linkBr) ?>" style="font-size:0.83rem;font-weight:700;color:var(--pb-utama);">
-                                Baca Selengkapnya →
-                            </a>
+                            <div class="pb-media-foot">
+                                <a href="<?= esc($linkBr) ?>" class="pb-media-link">
+                                    <span>Baca Selengkapnya</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </div>
                         </div>
                     </article>
                 <?php endforeach; ?>
@@ -1636,7 +2208,91 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
     </section>
 <?php endif; ?>
 
-<!-- Dokumen PPID Terbaru (3 Dokumen Utama) -->
+<!-- Katalog UMKM & Potensi Lokal (Dengan Gambar Sampul) -->
+<?php if ($modulAktif('umkm', true) && ! empty($umkmBeranda)): ?>
+    <section class="pb-sec">
+        <div class="pb-container">
+            <div class="pb-sec-head">
+                <div>
+                    <h2 class="pb-sec-title">UMKM &amp; Potensi <?= esc($sebutanDesa) ?></h2>
+                    <p class="pb-sec-sub">Produk unggulan dan usaha mikro kreatif masyarakat <?= esc($desaLengkap) ?>.</p>
+                </div>
+                <a href="<?= site_url('umkm') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Semua UMKM →</a>
+            </div>
+
+            <div class="pb-showcase-grid">
+                <?php foreach ($umkmBeranda as $u): ?>
+                    <?php
+                    $rawUmkmImg = (string) ($u['gambar_sampul'] ?? $u['sampul'] ?? $u['foto_usaha'] ?? $u['foto_produk'] ?? $u['foto'] ?? $u['gambar'] ?? $u['thumbnail'] ?? $u['image'] ?? '');
+                    $urlUmkmImg = $resolveMedia($rawUmkmImg, ['uploads/umkm', 'uploads/umkm/sampul', 'uploads']);
+                    $slugUmkm   = trim((string) ($u['slug'] ?? ''));
+                    $linkUmkm   = $slugUmkm !== ''
+                        ? site_url('umkm/' . $slugUmkm)
+                        : (! empty($u['id']) ? site_url('umkm/' . (int) $u['id']) : site_url('umkm'));
+                    $katUmkm    = trim((string) ($u['kategori_usaha'] ?? $u['kategori'] ?? 'UMKM Lokal'));
+                    $pemilik    = trim((string) ($u['nama_pemilik'] ?? $u['pemilik'] ?? ''));
+                    ?>
+                    <article class="pb-media-card">
+                        <a href="<?= esc($linkUmkm) ?>" class="pb-cover-link">
+                            <span class="pb-cover-badge is-umkm"><?= esc($katUmkm) ?></span>
+                            <?php if ($urlUmkmImg !== ''): ?>
+                                <img
+                                    src="<?= esc($urlUmkmImg) ?>"
+                                    alt="Sampul <?= esc((string) ($u['nama_usaha'] ?? $u['judul'] ?? 'UMKM')) ?>"
+                                    class="pb-cover-img"
+                                    loading="lazy"
+                                    onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';"
+                                >
+                                <div class="pb-cover-fallback" style="display:none;">
+                                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M3 9l2-5h14l2 5"></path>
+                                        <path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9z"></path>
+                                        <path d="M9 21V13h6v8"></path>
+                                    </svg>
+                                    <span>Produk <?= esc($desaLengkap) ?></span>
+                                </div>
+                            <?php else: ?>
+                                <div class="pb-cover-fallback">
+                                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M3 9l2-5h14l2 5"></path>
+                                        <path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9z"></path>
+                                        <path d="M9 21V13h6v8"></path>
+                                    </svg>
+                                    <span>Produk <?= esc($desaLengkap) ?></span>
+                                </div>
+                            <?php endif; ?>
+                        </a>
+
+                        <div class="pb-media-body">
+                            <?php if (! empty($u['alamat_usaha']) || ! empty($u['dusun'])): ?>
+                                <div class="pb-media-meta">
+                                    <span>📍 <?= esc((string) ($u['alamat_usaha'] ?? $u['dusun'])) ?></span>
+                                </div>
+                            <?php endif; ?>
+                            <h3 class="pb-media-title">
+                                <a href="<?= esc($linkUmkm) ?>"><?= esc((string) ($u['nama_usaha'] ?? $u['judul'] ?? 'Produk UMKM')) ?></a>
+                            </h3>
+                            <p class="pb-media-excerpt">
+                                <?= esc($potongTeks((string) ($u['deskripsi'] ?? $u['keterangan'] ?? ''), 130)) ?>
+                            </p>
+                            <div class="pb-media-foot">
+                                <a href="<?= esc($linkUmkm) ?>" class="pb-media-link">
+                                    <span>Lihat Profil Usaha</span>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                                <?php if ($pemilik !== ''): ?>
+                                    <span class="pb-umkm-owner" title="<?= esc($pemilik) ?>">👤 <?= esc($pemilik) ?></span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </section>
+<?php endif; ?>
+
+<!-- Dokumen PPID Terbaru -->
 <?php if ($modulAktif('ppid', true) && ! empty($ppidBeranda)): ?>
     <section class="pb-sec pb-sec-alt">
         <div class="pb-container">
@@ -1662,50 +2318,6 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
                         </div>
                         <a href="<?= site_url('ppid') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Lihat Dokumen</a>
                     </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </section>
-<?php endif; ?>
-
-<!-- Katalog UMKM Unggulan (3 Item Utama) -->
-<?php if ($modulAktif('umkm', true) && ! empty($umkmBeranda)): ?>
-    <section class="pb-sec">
-        <div class="pb-container">
-            <div class="pb-sec-head">
-                <div>
-                    <h2 class="pb-sec-title">UMKM &amp; Potensi <?= esc($sebutanDesa) ?></h2>
-                    <p class="pb-sec-sub">Produk unggulan dan usaha mikro masyarakat <?= esc($desaLengkap) ?>.</p>
-                </div>
-                <a href="<?= site_url('umkm') ?>" class="pb-btn pb-btn-sm pb-btn-outline">Semua UMKM →</a>
-            </div>
-
-            <div class="pb-cards-grid">
-                <?php foreach ($umkmBeranda as $u): ?>
-                    <?php $urlUmkmImg = $resolveMedia((string) ($u['foto_usaha'] ?? $u['foto'] ?? $u['gambar'] ?? ''), 'uploads/umkm'); ?>
-                    <article class="pb-card">
-                        <a href="<?= site_url('umkm') ?>" class="pb-card-thumb">
-                            <?php if ($urlUmkmImg !== ''): ?>
-                                <img src="<?= esc($urlUmkmImg) ?>" alt="<?= esc((string) ($u['nama_usaha'] ?? 'UMKM')) ?>" loading="lazy">
-                            <?php else: ?>
-                                <span>🏪</span>
-                            <?php endif; ?>
-                        </a>
-                        <div class="pb-card-body">
-                            <div class="pb-card-meta" style="color:var(--pb-utama);">
-                                <?= esc((string) ($u['kategori_usaha'] ?? $u['kategori'] ?? 'UMKM Lokal')) ?>
-                            </div>
-                            <h3 class="pb-card-title">
-                                <a href="<?= site_url('umkm') ?>"><?= esc((string) ($u['nama_usaha'] ?? $u['judul'] ?? 'Produk UMKM')) ?></a>
-                            </h3>
-                            <p class="pb-card-excerpt">
-                                <?= esc($potongTeks((string) ($u['deskripsi'] ?? $u['keterangan'] ?? ''), 120)) ?>
-                            </p>
-                            <a href="<?= site_url('umkm') ?>" style="font-size:0.83rem;font-weight:700;color:var(--pb-utama);">
-                                Lihat Profil Usaha →
-                            </a>
-                        </div>
-                    </article>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -1944,450 +2556,6 @@ $umkmBeranda   = array_slice($umkmList, 0, 3);
             });
         }
     }
-})();
-</script>
-
-<!-- Script Layanan Cepat: Validasi NIK/KK Otomatis, Scan QR Kamera Langsung & Upload QR -->
-<script>
-(function () {
-    const URL_VERIFIKASI_SURAT = <?= json_encode(site_url('verifikasi-surat')) ?>;
-
-    /* 1. Format & Validasi Otomatis 16 Digit NIK / No. KK */
-    document.querySelectorAll('.pb-qc-auto-nik').forEach(function (input) {
-        const badgeEl = document.getElementById(input.dataset.badge || '');
-        const errorEl = document.getElementById(input.dataset.error || '');
-
-        function perbaruiStatusNik() {
-            const bersih = input.value.replace(/\D+/g, '').slice(0, 16);
-            if (input.value !== bersih) {
-                input.value = bersih;
-            }
-            if (errorEl) {
-                errorEl.classList.remove('is-visible');
-            }
-            if (!badgeEl) return;
-
-            badgeEl.classList.remove('is-progress', 'is-ready');
-            if (bersih.length === 0) {
-                badgeEl.textContent = 'NIK / KK Otomatis';
-            } else if (bersih.length < 16) {
-                badgeEl.textContent = bersih.length + ' / 16 digit';
-                badgeEl.classList.add('is-progress');
-            } else {
-                badgeEl.textContent = '✓ 16 Digit Siap';
-                badgeEl.classList.add('is-ready');
-            }
-        }
-
-        input.addEventListener('input', perbaruiStatusNik);
-        input.addEventListener('paste', function () {
-            setTimeout(perbaruiStatusNik, 0);
-        });
-    });
-
-    document.querySelectorAll('.pb-qc-nik-form').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            const input   = form.querySelector('.pb-qc-auto-nik');
-            const errorEl = document.getElementById(input.dataset.error || '');
-            const nilai   = (input.value || '').replace(/\D+/g, '');
-            if (nilai.length !== 16) {
-                e.preventDefault();
-                if (errorEl) errorEl.classList.add('is-visible');
-                input.focus();
-            }
-        });
-    });
-
-    /* 2. Form Verifikasi Kode Surat */
-    const formKodeSurat  = document.getElementById('pbFormVerifikasiSurat');
-    const inputKodeSurat = document.getElementById('pbInputKodeSurat');
-    const errKodeSurat   = document.getElementById('pbErrKodeSurat');
-
-    if (inputKodeSurat) {
-        inputKodeSurat.addEventListener('input', function () {
-            inputKodeSurat.value = inputKodeSurat.value.replace(/^\s+/, '').toUpperCase();
-            if (errKodeSurat) errKodeSurat.classList.remove('is-visible');
-        });
-    }
-
-    if (formKodeSurat && inputKodeSurat) {
-        formKodeSurat.addEventListener('submit', function (e) {
-            const kode = inputKodeSurat.value.trim();
-            if (kode === '') {
-                e.preventDefault();
-                if (errKodeSurat) errKodeSurat.classList.add('is-visible');
-                inputKodeSurat.focus();
-            } else {
-                inputKodeSurat.value = kode;
-            }
-        });
-    }
-
-    /* 3. Scan QR Kamera Langsung & Upload QR Surat */
-    const formWrapper    = document.getElementById('pbFormWrapperLayanan');
-    const cameraBox      = document.getElementById('pbQrCameraBox');
-    const cameraViewport = document.getElementById('pbQrCameraViewport');
-    const videoEl        = document.getElementById('pbQrVideo');
-    const camStatusEl    = document.getElementById('pbQrCamStatus');
-    const qrActionsRow   = document.getElementById('pbQrActionsRow');
-    const btnScanQr      = document.getElementById('pbBtnScanQr');
-    const labelScanQr    = document.getElementById('pbLabelScanQr');
-    const iconScanQr     = document.getElementById('pbIconScanQr');
-    const btnUploadQr    = document.getElementById('pbBtnUploadQr');
-    const labelUploadQr  = document.getElementById('pbLabelUploadQr');
-    const inputUploadQr  = document.getElementById('pbInputUploadQr');
-    const uploadFeedback = document.getElementById('pbUploadQrFeedback');
-
-    let sedangScan    = false;
-    let mediaStream   = null;
-    let scanTimer     = null;
-    let jsQrMemuat    = null;
-    const scanCanvas  = document.createElement('canvas');
-    const scanCtx     = scanCanvas.getContext('2d', { willReadFrequently: true });
-
-    const IKON_SCAN = '<path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><rect x="7" y="7" width="10" height="10" rx="1"></rect>';
-    const IKON_TUTUP = '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>';
-
-    function tampilkanFeedbackUpload(pesan, tipe) {
-        if (!uploadFeedback) return;
-        uploadFeedback.className = 'pb-qc-upload-feedback ' + (tipe === 'success' ? 'is-success' : 'is-error');
-        uploadFeedback.textContent = pesan;
-    }
-
-    function sembunyikanFeedbackUpload() {
-        if (!uploadFeedback) return;
-        uploadFeedback.className = 'pb-qc-upload-feedback';
-        uploadFeedback.textContent = '';
-    }
-
-    function arahkanKeTengahKamera() {
-        const target = (cameraViewport && cameraViewport.offsetParent !== null) ? cameraViewport : cameraBox;
-        if (!target) return;
-        target.scrollIntoView({
-            behavior: 'smooth',
-            block: 'center',
-            inline: 'nearest'
-        });
-    }
-
-    function muatJsQrFallback() {
-        if (typeof window.jsQR === 'function') {
-            return Promise.resolve(window.jsQR);
-        }
-        if (jsQrMemuat) {
-            return jsQrMemuat;
-        }
-        jsQrMemuat = new Promise(function (resolve) {
-            const sc = document.createElement('script');
-            sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
-            sc.async = true;
-            sc.onload = function () {
-                resolve(typeof window.jsQR === 'function' ? window.jsQR : null);
-            };
-            sc.onerror = function () {
-                resolve(null);
-            };
-            document.head.appendChild(sc);
-        });
-        return jsQrMemuat;
-    }
-
-    async function bacaQrDariSumber(sourceEl, width, height) {
-        if (!width || !height) return '';
-
-        if ('BarcodeDetector' in window) {
-            try {
-                const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-                const codes = await detector.detect(sourceEl);
-                if (codes && codes.length > 0 && codes[0].rawValue) {
-                    return String(codes[0].rawValue).trim();
-                }
-            } catch (err) {
-                // Lanjut ke fallback jsQR
-            }
-        }
-
-        const jsQrFn = await muatJsQrFallback();
-        if (jsQrFn && scanCtx) {
-            const maxDim = 900;
-            const skala = Math.min(1, maxDim / Math.max(width, height));
-            const w = Math.max(1, Math.round(width * skala));
-            const h = Math.max(1, Math.round(height * skala));
-            scanCanvas.width = w;
-            scanCanvas.height = h;
-            scanCtx.drawImage(sourceEl, 0, 0, w, h);
-            const imgData = scanCtx.getImageData(0, 0, w, h);
-            const hasil = jsQrFn(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
-            if (hasil && hasil.data) {
-                return String(hasil.data).trim();
-            }
-        }
-
-        return '';
-    }
-
-    function prosesHasilQr(rawQr) {
-        const nilai = String(rawQr || '').trim();
-        if (!nilai) return;
-
-        hentikanKamera(false);
-
-        if (camStatusEl) {
-            camStatusEl.className = 'pb-qc-cam-status is-success';
-            camStatusEl.textContent = '✓ QR Surat terbaca! Membuka halaman verifikasi...';
-        }
-        tampilkanFeedbackUpload('✓ QR Surat berhasil dibaca. Mengalihkan ke verifikasi surat...', 'success');
-
-        setTimeout(function () {
-            if (/^https?:\/\//i.test(nilai)) {
-                window.location.href = nilai;
-                return;
-            }
-            const sep = URL_VERIFIKASI_SURAT.indexOf('?') === -1 ? '?' : '&';
-            window.location.href = URL_VERIFIKASI_SURAT + sep + 'kode=' + encodeURIComponent(nilai);
-        }, 350);
-    }
-
-    function jalankanLoopScan() {
-        if (!sedangScan) return;
-
-        scanTimer = setTimeout(async function () {
-            if (!sedangScan || !videoEl) return;
-            if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
-                const teksQr = await bacaQrDariSumber(videoEl, videoEl.videoWidth, videoEl.videoHeight);
-                if (teksQr !== '') {
-                    prosesHasilQr(teksQr);
-                    return;
-                }
-            }
-            jalankanLoopScan();
-        }, 220);
-    }
-
-    function hentikanKamera(kembalikanForm) {
-        sedangScan = false;
-        if (scanTimer) {
-            clearTimeout(scanTimer);
-            scanTimer = null;
-        }
-        if (mediaStream) {
-            mediaStream.getTracks().forEach(function (track) {
-                track.stop();
-            });
-            mediaStream = null;
-        }
-        if (videoEl) {
-            videoEl.srcObject = null;
-        }
-
-        if (kembalikanForm) {
-            if (cameraBox) cameraBox.classList.remove('is-open');
-            if (cameraViewport) cameraViewport.style.display = '';
-            if (formWrapper) formWrapper.style.display = '';
-            if (qrActionsRow) qrActionsRow.classList.remove('is-scanning');
-            if (btnScanQr) {
-                btnScanQr.classList.remove('is-active-close');
-                btnScanQr.setAttribute('aria-expanded', 'false');
-            }
-            if (labelScanQr) labelScanQr.textContent = 'Scan QR Surat';
-            if (iconScanQr) iconScanQr.innerHTML = IKON_SCAN;
-        }
-    }
-
-    async function mulaiScanKamera() {
-        sembunyikanFeedbackUpload();
-        sedangScan = true;
-
-        /* Sembunyikan seluruh 3 form layanan, tampilkan kamera di atas tombol, ubah tombol menjadi Tutup Scan */
-        if (formWrapper) formWrapper.style.display = 'none';
-        if (cameraBox) cameraBox.classList.add('is-open');
-        if (cameraViewport) cameraViewport.style.display = '';
-        if (qrActionsRow) qrActionsRow.classList.add('is-scanning');
-        if (btnScanQr) {
-            btnScanQr.classList.add('is-active-close');
-            btnScanQr.setAttribute('aria-expanded', 'true');
-        }
-        if (labelScanQr) labelScanQr.textContent = 'Tutup Scan';
-        if (iconScanQr) iconScanQr.innerHTML = IKON_TUTUP;
-
-        if (camStatusEl) {
-            camStatusEl.className = 'pb-qc-cam-status';
-            camStatusEl.textContent = 'Meminta izin akses kamera perangkat...';
-        }
-
-        /* Otomatis berpindah tepat ke tengah-tengah kamera */
-        requestAnimationFrame(function () {
-            arahKeTengahKamera();
-        });
-
-        const isKonteksAman = window.isSecureContext
-            || location.hostname === 'localhost'
-            || location.hostname === '127.0.0.1';
-
-        if (!isKonteksAman || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            if (cameraViewport) cameraViewport.style.display = 'none';
-            if (camStatusEl) {
-                camStatusEl.className = 'pb-qc-cam-status is-error';
-                camStatusEl.innerHTML = '';
-
-                const infoPesan = document.createElement('div');
-                infoPesan.style.marginBottom = '10px';
-                infoPesan.textContent = !isKonteksAman
-                    ? 'Kamera live mewajibkan koneksi HTTPS (saat ini dibuka lewat HTTP).'
-                    : 'Kamera live tidak diizinkan oleh browser ini.';
-
-                const btnKameraHp = document.createElement('button');
-                btnKameraHp.type = 'button';
-                btnKameraHp.className = 'pb-btn pb-btn-sm pb-btn-utama';
-                btnKameraHp.textContent = '📸 Buka Kamera HP (Foto QR)';
-
-                const inputFotoKamera = document.createElement('input');
-                inputFotoKamera.type = 'file';
-                inputFotoKamera.accept = 'image/*';
-                inputFotoKamera.setAttribute('capture', 'environment');
-                inputFotoKamera.hidden = true;
-
-                btnKameraHp.addEventListener('click', function () {
-                    inputFotoKamera.value = '';
-                    inputFotoKamera.click();
-                });
-
-                inputFotoKamera.addEventListener('change', function () {
-                    const file = inputFotoKamera.files && inputFotoKamera.files[0];
-                    if (!file) return;
-                    btnKameraHp.disabled = true;
-                    btnKameraHp.textContent = 'Membaca QR...';
-
-                    const reader = new FileReader();
-                    reader.onload = function (ev) {
-                        const img = new Image();
-                        img.onload = async function () {
-                            const teksQr = await bacaQrDariSumber(img, img.naturalWidth, img.naturalHeight);
-                            btnKameraHp.disabled = false;
-                            btnKameraHp.textContent = '📸 Buka Kamera HP (Foto QR)';
-                            if (teksQr !== '') {
-                                prosesHasilQr(teksQr);
-                            } else {
-                                infoPesan.textContent = 'QR tidak terbaca. Pastikan foto QR fokus dan tidak buram.';
-                            }
-                        };
-                        img.onerror = function () {
-                            btnKameraHp.disabled = false;
-                            btnKameraHp.textContent = '📸 Buka Kamera HP (Foto QR)';
-                            infoPesan.textContent = 'Foto tidak dapat diproses. Silakan coba ambil foto ulang.';
-                        };
-                        img.src = ev.target.result;
-                    };
-                    reader.readAsDataURL(file);
-                });
-
-                camStatusEl.appendChild(infoPesan);
-                camStatusEl.appendChild(btnKameraHp);
-                camStatusEl.appendChild(inputFotoKamera);
-            }
-            requestAnimationFrame(function () {
-                arahKeTengahKamera();
-            });
-            return;
-        }
-
-        try {
-            mediaStream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                },
-                audio: false
-            });
-
-            if (!sedangScan) {
-                mediaStream.getTracks().forEach(function (t) { t.stop(); });
-                return;
-            }
-
-            if (videoEl) {
-                videoEl.srcObject = mediaStream;
-                videoEl.onloadedmetadata = function () {
-                    videoEl.play().catch(function () {});
-                    setTimeout(arahKeTengahKamera, 80);
-                };
-            }
-
-            if (camStatusEl) {
-                camStatusEl.className = 'pb-qc-cam-status';
-                camStatusEl.textContent = 'Arahkan kotak hijau tepat ke kode QR pada dokumen surat resmi.';
-            }
-
-            muatJsQrFallback();
-            jalankanLoopScan();
-        } catch (err) {
-            if (cameraViewport) cameraViewport.style.display = 'none';
-            if (camStatusEl) {
-                camStatusEl.className = 'pb-qc-cam-status is-error';
-                camStatusEl.textContent = 'Akses kamera ditolak atau kamera tidak tersedia. Gunakan Upload QR Surat atau klik Tutup Scan.';
-            }
-            setTimeout(arahKeTengahKamera, 60);
-        }
-    }
-
-    if (btnScanQr) {
-        btnScanQr.addEventListener('click', function () {
-            if (sedangScan) {
-                hentikanKamera(true);
-            } else {
-                mulaiScanKamera();
-            }
-        });
-    }
-
-    /* Upload Gambar QR Surat untuk Verifikasi Cepat */
-    if (btnUploadQr && inputUploadQr) {
-        btnUploadQr.addEventListener('click', function () {
-            sembunyikanFeedbackUpload();
-            inputUploadQr.value = '';
-            inputUploadQr.click();
-        });
-
-        inputUploadQr.addEventListener('change', function () {
-            const file = inputUploadQr.files && inputUploadQr.files[0];
-            if (!file) return;
-
-            if (sedangScan) {
-                hentikanKamera(true);
-            }
-
-            if (labelUploadQr) labelUploadQr.textContent = 'Membaca QR...';
-            btnUploadQr.disabled = true;
-
-            const reader = new FileReader();
-            reader.onload = function (ev) {
-                const img = new Image();
-                img.onload = async function () {
-                    const teksQr = await bacaQrDariSumber(img, img.naturalWidth, img.naturalHeight);
-                    btnUploadQr.disabled = false;
-                    if (labelUploadQr) labelUploadQr.textContent = 'Upload QR Surat';
-
-                    if (teksQr !== '') {
-                        prosesHasilQr(teksQr);
-                    } else {
-                        tampilkanFeedbackUpload('Kode QR tidak terbaca pada gambar tersebut. Pastikan foto QR jelas dan tidak terpotong.', 'error');
-                    }
-                };
-                img.onerror = function () {
-                    btnUploadQr.disabled = false;
-                    if (labelUploadQr) labelUploadQr.textContent = 'Upload QR Surat';
-                    tampilkanFeedbackUpload('File gambar tidak dapat diproses. Pilih file JPG, PNG, atau WEBP.', 'error');
-                };
-                img.src = ev.target.result;
-            };
-            reader.readAsDataURL(file);
-        });
-    }
-
-    window.addEventListener('beforeunload', function () {
-        hentikanKamera(false);
-    });
 })();
 </script>
 </body>
