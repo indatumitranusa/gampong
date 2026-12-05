@@ -153,6 +153,6 @@ $jsVer  = is_file($jsFile) ? (string) filemtime($jsFile) : '7';
     </svg>
 </button>
 
-<script src="<?= base_url('assets/js/publik/beranda.js?v=' . $jsVer) ?>" defer></script>
+<script src="<?= base_url('assets/js/publik.js') ?>?v=<?= @filemtime(FCPATH . 'assets/js/publik.js') ?: '1' ?>" defer></script>
 </body>
 </html>

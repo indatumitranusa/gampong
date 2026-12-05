@@ -83,8 +83,7 @@ $cssVer  = is_file($cssFile) ? (string) filemtime($cssFile) : '7';
         <link rel="shortcut icon" href="<?= esc($faviconDesaUrl) ?>">
         <link rel="apple-touch-icon" href="<?= esc($faviconDesaUrl) ?>">
     <?php endif; ?>
-
-    <link rel="stylesheet" href="<?= base_url('assets/css/publik/beranda.css?v=' . $cssVer) ?>">
+<link rel="stylesheet" href="<?= base_url('assets/css/publik.css') ?>?v=<?= @filemtime(FCPATH . 'assets/css/publik.css') ?: '1' ?>">
     <style>
         html {
             -webkit-text-size-adjust: 100%;
