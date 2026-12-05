@@ -367,7 +367,7 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
             <?php endif; ?>
 
             <!-- Kelompok 2: Pelayanan & Program -->
-            <?php if (punya_akses_modul('surat') || punya_akses_modul('buku_administrasi') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses('umkm', 'lihat') || punya_akses_modul('berita') || punya_akses('berita', 'lihat') || punya_akses_modul('ppid') || punya_akses('ppid', 'lihat') || punya_akses_modul('pengaduan') || punya_akses_modul('event')) : ?>
+            <?php if (punya_akses_modul('surat') || punya_akses_modul('buku_administrasi') || punya_akses_modul('bansos') || punya_akses_modul('umkm') || punya_akses('umkm', 'lihat') || punya_akses_modul('berita') || punya_akses('berita', 'lihat') || punya_akses_modul('ppid') || punya_akses('ppid', 'lihat') || punya_akses_modul('pengaduan') || punya_akses('pengaduan', 'lihat') || punya_akses('pengaduan', 'tanggapi') || punya_akses_modul('event') || punya_akses('event', 'lihat') || punya_akses('event', 'kelola') || $isSuperAdmin) : ?>
                 <div class="sidebar-grup-judul">Pelayanan &amp; Program</div>
                 <?php if (punya_akses_modul('surat')) : ?>
                     <?php
@@ -454,31 +454,38 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses_modul('pengaduan')) : ?>
-                    <div class="sidebar-grup-item">
-                        <button type="button" class="sidebar-induk" data-toggle-sidebar-sub aria-expanded="false">
+                <?php if (punya_akses_modul('pengaduan') || punya_akses('pengaduan', 'lihat') || punya_akses('pengaduan', 'tanggapi') || $isSuperAdmin) : ?>
+                    <?php
+                    $isPengaduanAktif  = str_starts_with($segmenAktif, 'admin/pengaduan');
+                    $statusAduanQuery  = trim((string) ($_GET['status'] ?? ''));
+                    $isAduanBelumAktif = $isPengaduanAktif && $statusAduanQuery === 'menunggu';
+                    $isAduanSudahAktif = $isPengaduanAktif && $statusAduanQuery === 'selesai';
+                    $isAduanMasukAktif = $isPengaduanAktif && ! $isAduanBelumAktif && ! $isAduanSudahAktif;
+                    ?>
+                    <div class="sidebar-grup-item <?= $isPengaduanAktif ? 'terbuka aktif' : '' ?>">
+                        <button type="button" class="sidebar-induk <?= $isPengaduanAktif ? 'aktif' : '' ?>" data-toggle-sidebar-sub aria-expanded="<?= $isPengaduanAktif ? 'true' : 'false' ?>">
                             <span class="sidebar-induk-kiri">
                                 <span data-ikon="pengaduan"></span>
                                 <span>Pengaduan Warga</span>
                             </span>
                             <span data-ikon="chevron-bawah" class="ikon-kecil sidebar-panah"></span>
                         </button>
-                        <div class="sidebar-submenu">
-                            <?php if (punya_akses('pengaduan', 'lihat')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Aduan Masuk untuk memantau laporan terbaru yang dikirimkan warga akan dibangun pada tahap modul pengaduan." class="sidebar-sublink">Aduan Masuk</a>
-                                <a href="#" data-tahap-berikutnya="Submenu Aduan Sudah Ditangani untuk arsip laporan masyarakat yang telah selesai ditindaklanjuti akan dibangun pada tahap modul pengaduan." class="sidebar-sublink">Aduan Sudah Ditangani</a>
+                        <div class="sidebar-submenu <?= $isPengaduanAktif ? 'terbuka' : '' ?>">
+                            <?php if (punya_akses('pengaduan', 'lihat') || punya_akses_modul('pengaduan') || $isSuperAdmin) : ?>
+                                <a href="<?= site_url('admin/pengaduan') ?>" class="sidebar-sublink <?= $isAduanMasukAktif ? 'aktif' : '' ?>">Aduan Masuk</a>
+                                <a href="<?= site_url('admin/pengaduan?status=selesai') ?>" class="sidebar-sublink <?= $isAduanSudahAktif ? 'aktif' : '' ?>">Aduan Sudah Ditangani</a>
                             <?php endif; ?>
-                            <?php if (punya_akses('pengaduan', 'tanggapi') || punya_akses('pengaduan', 'lihat')) : ?>
-                                <a href="#" data-tahap-berikutnya="Submenu Aduan Belum Ditangani untuk memantau laporan yang masih menunggu tindak lanjut perangkat akan dibangun pada tahap modul pengaduan." class="sidebar-sublink">Aduan Belum Ditangani</a>
+                            <?php if (punya_akses('pengaduan', 'tanggapi') || punya_akses('pengaduan', 'lihat') || punya_akses_modul('pengaduan') || $isSuperAdmin) : ?>
+                                <a href="<?= site_url('admin/pengaduan?status=menunggu') ?>" class="sidebar-sublink <?= $isAduanBelumAktif ? 'aktif' : '' ?>">Aduan Belum Ditangani</a>
                             <?php endif; ?>
                         </div>
                     </div>
                 <?php endif; ?>
 
-                <?php if (punya_akses('event', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Event untuk mengatur banner kegiatan dan pemberitahuan penting di halaman publik akan dibangun pada tahap publikasi." class="sidebar-link">
-                        <span data-ikon="kalender"></span>
-                        <span>Event</span>
+                <?php if (punya_akses_modul('event') || punya_akses('event', 'lihat') || punya_akses('event', 'kelola') || $isSuperAdmin) : ?>
+                    <a href="<?= site_url('admin/event') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/event') ? 'aktif' : '' ?>">
+                        <span data-ikon="event"></span>
+                        <span>Event &amp; Banner Publik</span>
                     </a>
                 <?php endif; ?>
             <?php endif; ?>
@@ -560,8 +567,8 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
                     </a>
                 <?php endif; ?>
 
-                <?php if (punya_akses('pengaturan_publik', 'lihat')) : ?>
-                    <a href="#" data-tahap-berikutnya="Modul Pengaturan Portal Publik untuk menyesuaikan konten beranda, sambutan, visi misi, dan kontak halaman depan akan dibangun pada tahap pengaturan sistem." class="sidebar-link">
+                <?php if (punya_akses_modul('pengaturan_publik') || punya_akses('pengaturan_publik', 'lihat') || $isSuperAdmin) : ?>
+                    <a href="<?= site_url('admin/pengaturan-publik') ?>" class="sidebar-link <?= str_starts_with($segmenAktif, 'admin/pengaturan-publik') ? 'aktif' : '' ?>">
                         <span data-ikon="globe"></span>
                         <span>Pengaturan Portal Publik</span>
                     </a>
@@ -974,7 +981,9 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
         'buku': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
         'umkm': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
         'berita': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>',
-        'ppid': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>'
+        'ppid': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>',
+        'pengaduan': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        'event': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
     };
     let pengontrolFetch = null;
 
@@ -1050,8 +1059,11 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
 
     function perbaruiMenuAktif(urlTujuan) {
         let pathAktif = '';
+        let statusQueryAktif = '';
         try {
-            pathAktif = new URL(urlTujuan, window.location.origin).pathname.replace(/\/+$/, '');
+            const urlAktifObj = new URL(urlTujuan, window.location.origin);
+            pathAktif = urlAktifObj.pathname.replace(/\/+$/, '');
+            statusQueryAktif = urlAktifObj.searchParams.get('status') || '';
         } catch (e) {
             return;
         }
@@ -1069,14 +1081,27 @@ $urlFotoLoginFallback = $adaFotoLogin ? base_url('uploads/profil/' . $namaFileFo
             }
 
             let pathMenu = '';
+            let statusQueryMenu = '';
             try {
-                pathMenu = new URL(href, window.location.origin).pathname.replace(/\/+$/, '');
+                const urlMenuObj = new URL(href, window.location.origin);
+                pathMenu = urlMenuObj.pathname.replace(/\/+$/, '');
+                statusQueryMenu = urlMenuObj.searchParams.get('status') || '';
             } catch (e) {
                 return;
             }
 
             const isSublink       = link.classList.contains('sidebar-sublink');
-            const cocokExact      = pathAktif === pathMenu;
+            const isMenuPengaduan = pathMenu.endsWith('/admin/pengaduan');
+            let cocokExact        = pathAktif === pathMenu;
+
+            if (isMenuPengaduan && isSublink) {
+                if (statusQueryMenu !== '') {
+                    cocokExact = (pathAktif === pathMenu) && (statusQueryAktif === statusQueryMenu);
+                } else {
+                    cocokExact = (pathAktif === pathMenu || pathAktif.startsWith(pathMenu + '/detail')) && statusQueryAktif !== 'menunggu' && statusQueryAktif !== 'selesai';
+                }
+            }
+
             const cocokUbah       = pathMenu.endsWith('/admin/surat/buat') && pathAktif.startsWith(pathMenu.replace(/\/buat$/, '/ubah'));
             const cocokWilayahSub = pathMenu.endsWith('/admin/wilayah') && (pathAktif === pathMenu || pathAktif.startsWith(pathMenu + '/tambah') || pathAktif.startsWith(pathMenu + '/ubah'));
             const cocokPrefix     = !isSublink && !pathMenu.endsWith('/admin/dashboard') && pathAktif.startsWith(pathMenu + '/');

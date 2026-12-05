@@ -10,7 +10,19 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index');
 $routes->get('pemeliharaan', 'AuthController::pemeliharaan');
 $routes->get('verifikasi-surat/(:segment)', 'Admin\SuratController::verifikasiPublik/$1');
+// Rute Cek Mandiri & Verifikasi QR Publik
+$routes->match(['get', 'post'], 'cek-bansos', 'PortalPublikController::cekBansos');
+$routes->match(['get', 'post'], 'cek-penduduk', 'PortalPublikController::cekPenduduk');
+$routes->match(['get', 'post'], 'verifikasi-surat', 'PortalPublikController::verifikasiSurat');
+$routes->get('verifikasi-surat/(:segment)', 'PortalPublikController::verifikasiSurat/$1');
 
+// Rute Halaman Publik Tambahan
+$routes->get('lembaga', 'PortalPublikController::lembaga');
+$routes->get('apbg', 'PortalPublikController::apbg');
+$routes->get('agenda', 'PortalPublikController::agenda');
+$routes->get('galeri', 'PortalPublikController::galeri');
+$routes->get('layanan-surat', 'PortalPublikController::layananSurat');
+$routes->get('kontak', 'PortalPublikController::kontak');
 // =========================================================================
 // Autentikasi Portal Warga & Administrasi Gampong
 // =========================================================================
@@ -177,6 +189,33 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
         $routes->post('hapus/(:num)', 'Admin\PpidController::hapus/$1');
     });
 
+    // Di dalam grup admin: $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) { ... });
+    $routes->group('pengaduan', static function ($routes) {
+        $routes->get('/', 'Admin\PengaduanController::index');
+        $routes->get('detail/(:num)', 'Admin\PengaduanController::detail/$1');
+        $routes->post('tanggapi/(:num)', 'Admin\PengaduanController::tanggapi/$1');
+        $routes->get('unduh-bukti/(:num)', 'Admin\PengaduanController::unduhBukti/$1');
+        $routes->get('unduh-lampiran-riwayat/(:num)', 'Admin\PengaduanController::unduhLampiranRiwayat/$1');
+        $routes->post('hapus/(:num)', 'Admin\PengaduanController::hapus/$1');
+    });
+
+    // Modul Event & Banner Publik
+    $routes->get('event', 'Admin\EventController::index');
+    $routes->get('event/tambah', 'Admin\EventController::tambah');
+    $routes->post('event/simpan', 'Admin\EventController::simpan');
+    $routes->get('event/ubah/(:num)', 'Admin\EventController::ubah/$1');
+    $routes->post('event/perbarui/(:num)', 'Admin\EventController::perbarui/$1');
+    $routes->post('event/status/(:num)', 'Admin\EventController::ubahStatus/$1');
+    $routes->post('event/hapus/(:num)', 'Admin\EventController::hapus/$1');
+
+    // Di dalam grup warga: $routes->group('warga', ['filter' => 'wargaAuth'], static function ($routes) { ... });
+    $routes->group('pengaduan', static function ($routes) {
+        $routes->get('/', 'Warga\PengaduanController::index');
+        $routes->post('simpan', 'Warga\PengaduanController::simpan');
+        $routes->get('detail/(:num)', 'Warga\PengaduanController::detail/$1');
+        $routes->post('balas/(:num)', 'Warga\PengaduanController::balas/$1');
+    });
+
     // Manajemen Perangkat Gampong & Struktur Organisasi
     $routes->get('perangkat', 'Admin\PerangkatController::index');
     $routes->post('perangkat/simpan', 'Admin\PerangkatController::simpan');
@@ -211,6 +250,21 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->post('super-admin/simpan', 'Admin\SuperAdminController::simpan');
     $routes->post('super-admin/toggle-status/(:num)', 'Admin\SuperAdminController::toggleStatus/$1');
     $routes->post('super-admin/hapus/(:num)', 'Admin\SuperAdminController::hapus/$1');
+
+    // Di dalam grup admin: $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) { ... });
+    $routes->group('pengaturan-publik', static function ($routes) {
+        $routes->get('/', 'Admin\PengaturanPublikController::index');
+        $routes->post('simpan-umum', 'Admin\PengaturanPublikController::simpanUmum');
+        $routes->post('simpan-sambutan', 'Admin\PengaturanPublikController::simpanSambutan');
+        $routes->post('simpan-menu', 'Admin\PengaturanPublikController::simpanMenu');
+        $routes->post('tambah-menu-kustom', 'Admin\PengaturanPublikController::tambahMenuKustom');
+        $routes->post('hapus-menu/(:num)', 'Admin\PengaturanPublikController::hapusMenu/$1');
+        $routes->post('reset-menu', 'Admin\PengaturanPublikController::resetMenu');
+        $routes->post('simpan-statistik', 'Admin\PengaturanPublikController::simpanStatistik');
+        $routes->post('simpan-kontak', 'Admin\PengaturanPublikController::simpanKontak');
+        $routes->post('hapus-media/(:segment)', 'Admin\PengaturanPublikController::hapusMedia/$1');
+        $routes->match(['get', 'post'], 'pengaturan-publik/resolve-maps', 'Admin\PengaturanPublikController::resolveMaps');
+    });
 });
 
 // =========================================================================

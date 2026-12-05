@@ -141,14 +141,15 @@ if (! function_exists('daftar_modul_otoritas')) {
     ],
 ],
             'pengaduan' => [
-                'grup' => 'Pelayanan & Program',
-                'nama' => 'Pengaduan Warga',
-                'aksi' => [
-                    'lihat'    => 'Lihat Aduan',
-                    'tanggapi' => 'Tanggapi & Selesaikan',
-                    'hapus'    => 'Hapus Aduan',
-                ],
-            ],
+    'grup' => 'Layanan & Aspirasi Warga',
+    'nama' => 'Pengaduan & Aspirasi Warga',
+    'aksi' => [
+        'lihat'    => 'Lihat',
+        'tanggapi' => 'Tanggapi',
+        'ubah'     => 'Ubah Status',
+        'hapus'    => 'Hapus',
+    ],
+],
             'event' => [
                 'grup' => 'Pelayanan & Program',
                 'nama' => 'Event & Banner Publik',
@@ -224,13 +225,13 @@ if (! function_exists('daftar_modul_otoritas')) {
                 ],
             ],
             'pengaturan_publik' => [
-                'grup' => 'Sistem & Infrastruktur',
-                'nama' => 'Pengaturan Portal Publik',
-                'aksi' => [
-                    'lihat' => 'Lihat Konten Publik',
-                    'ubah'  => 'Ubah Konten Publik',
-                ],
-            ],
+    'grup' => 'Sistem & Infrastruktur',
+    'nama' => 'Pengaturan Portal Publik',
+    'aksi' => [
+        'lihat' => 'Lihat',
+        'ubah'  => 'Ubah Pengaturan',
+    ],
+],
             'log_sistem' => [
                 'grup' => 'Sistem & Infrastruktur',
                 'nama' => 'Log Sistem',
