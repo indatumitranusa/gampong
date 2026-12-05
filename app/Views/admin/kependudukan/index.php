@@ -216,7 +216,7 @@ $buatUrlHalaman = static function (int $halaman, ?int $limitBaru = null) use ($p
                     <select name="status" class="form-kontrol">
                         <option value="HIDUP" <?= strtoupper($filterStatus) === 'HIDUP' ? 'selected' : '' ?>>Hidup</option>
                         <option value="PINDAH" <?= strtoupper($filterStatus) === 'PINDAH' ? 'selected' : '' ?>>Pindah</option>
-                        <option value="MATI" <?= strtoupper($filterStatus) === 'MATI' ? 'selected' : '' ?>>Mati</option>
+                        <option value="MATI" <?= strtoupper($filterStatus) === 'MATI' ? 'selected' : '' ?>>Meninggal</option>
                         <option value="HILANG" <?= strtoupper($filterStatus) === 'HILANG' ? 'selected' : '' ?>>Hilang</option>
                         <option value="SEMUA" <?= strtoupper($filterStatus) === 'SEMUA' ? 'selected' : '' ?>>Semua Status</option>
                     </select>
