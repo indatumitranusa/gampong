@@ -10,11 +10,13 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Home::index');
 $routes->get('pemeliharaan', 'AuthController::pemeliharaan');
 $routes->get('verifikasi-surat/(:segment)', 'Admin\SuratController::verifikasiPublik/$1');
-// Rute Cek Mandiri & Verifikasi QR Publik
-$routes->match(['get', 'post'], 'cek-bansos', 'PortalPublikController::cekBansos');
-$routes->match(['get', 'post'], 'cek-penduduk', 'PortalPublikController::cekPenduduk');
-$routes->match(['get', 'post'], 'verifikasi-surat', 'PortalPublikController::verifikasiSurat');
-$routes->get('verifikasi-surat/(:segment)', 'PortalPublikController::verifikasiSurat/$1');
+
+// Layanan Informasi Publik (Cek Identitas, Cek Bansos & Cek Keaslian Surat)
+$routes->match(['get', 'post'], 'cek-penduduk', 'LayananPublikController::cekIdentitas');
+$routes->match(['get', 'post'], 'cek-identitas', 'LayananPublikController::cekIdentitas');
+$routes->match(['get', 'post'], 'cek-bansos', 'LayananPublikController::cekBansos');
+$routes->match(['get', 'post'], 'verifikasi-surat', 'LayananPublikController::verifikasiSurat');
+$routes->get('verifikasi-surat/(:segment)', 'LayananPublikController::verifikasiSurat/$1');
 
 // Rute Halaman Publik Tambahan
 $routes->get('lembaga', 'PortalPublikController::lembaga');
@@ -251,19 +253,19 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->post('super-admin/toggle-status/(:num)', 'Admin\SuperAdminController::toggleStatus/$1');
     $routes->post('super-admin/hapus/(:num)', 'Admin\SuperAdminController::hapus/$1');
 
-    // Pengaturan Portal Publik
+    // Di dalam grup admin: $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) { ... });
     $routes->group('pengaturan-publik', static function ($routes) {
         $routes->get('/', 'Admin\PengaturanPublikController::index');
         $routes->post('simpan-umum', 'Admin\PengaturanPublikController::simpanUmum');
         $routes->post('simpan-sambutan', 'Admin\PengaturanPublikController::simpanSambutan');
         $routes->post('simpan-menu', 'Admin\PengaturanPublikController::simpanMenu');
         $routes->post('tambah-menu-kustom', 'Admin\PengaturanPublikController::tambahMenuKustom');
-        $routes->match(['get', 'post'], 'hapus-menu/(:num)', 'Admin\PengaturanPublikController::hapusMenu/$1');
+        $routes->post('hapus-menu/(:num)', 'Admin\PengaturanPublikController::hapusMenu/$1');
         $routes->post('reset-menu', 'Admin\PengaturanPublikController::resetMenu');
         $routes->post('simpan-statistik', 'Admin\PengaturanPublikController::simpanStatistik');
         $routes->post('simpan-kontak', 'Admin\PengaturanPublikController::simpanKontak');
-        $routes->match(['get', 'post'], 'hapus-media/(:segment)', 'Admin\PengaturanPublikController::hapusMedia/$1');
-        $routes->match(['get', 'post'], 'resolve-maps', 'Admin\PengaturanPublikController::resolveMaps');
+        $routes->post('hapus-media/(:segment)', 'Admin\PengaturanPublikController::hapusMedia/$1');
+        $routes->match(['get', 'post'], 'pengaturan-publik/resolve-maps', 'Admin\PengaturanPublikController::resolveMaps');
     });
 });
 
