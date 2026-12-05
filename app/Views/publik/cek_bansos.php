@@ -356,7 +356,7 @@
             <form id="formCekBansos" method="post" action="<?= site_url('cek-bansos') ?>" autocomplete="off">
                 <?= csrf_field() ?>
                 <div class="cb-search-label">
-                    <label for="inputKataKunciBansos">NIK, Nomor Kartu Keluarga (KK), atau Nama Lengkap</label>
+                    <label for="inputKataKunciBansos">NIK, NO KK Atau Nama Lengkap</label>
                     <span class="cb-digit-counter" id="cbDigitCounter">0 / 16 Digit</span>
                 </div>
 
