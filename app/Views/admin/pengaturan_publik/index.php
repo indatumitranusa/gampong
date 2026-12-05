@@ -112,6 +112,21 @@ $petaAwal = function_exists('konversi_url_google_maps')
 $nilaiInputMaps = trim($val('peta_share_url')) !== '' ? $val('peta_share_url') : $val('peta_embed_url');
 $nilaiKoordinat = trim((string) ($petaAwal['koordinat'] ?? $val('peta_koordinat')));
 $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
+
+// Helper pendeteksi menu Beranda (dikunci dari hapus/ubah/pindah dropdown)
+$isMenuBeranda = static function (array $item): bool {
+    $kode  = strtolower(trim((string) ($item['kode_modul'] ?? '')));
+    $url   = trim((string) ($item['url_tujuan'] ?? ''));
+    $label = strtolower(trim((string) ($item['label_menu'] ?? '')));
+    $induk = trim((string) ($item['induk_kode'] ?? ''));
+    if ($kode === 'beranda') {
+        return true;
+    }
+    if ($induk === '' && ($url === '/' || $label === 'beranda')) {
+        return true;
+    }
+    return false;
+};
 ?>
 <?php if ($layoutExtend !== ''): ?>
     <?= $this->extend($layoutExtend) ?>
@@ -254,6 +269,7 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 0.75rem;
     }
     .pp-card-header h2 {
@@ -457,6 +473,22 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         background: #115e59;
         color: #fff;
     }
+    .pp-btn-danger {
+        background: #dc2626;
+        color: #fff;
+    }
+    .pp-btn-danger:hover:not(:disabled) {
+        background: #b91c1c;
+        color: #fff;
+    }
+    .pp-btn-warning {
+        background: #d97706;
+        color: #fff;
+    }
+    .pp-btn-warning:hover:not(:disabled) {
+        background: #b45309;
+        color: #fff;
+    }
     .pp-btn-outline {
         background: #fff;
         border-color: #cbd5e1;
@@ -503,7 +535,21 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         color: #64748b;
     }
 
-    /* Tabel Menu */
+    /* Tabel Menu & Drag-and-Drop Dropdown */
+    .pp-menu-guide {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #115e59;
+        border-radius: 10px;
+        padding: 0.65rem 0.95rem;
+        margin-bottom: 0.95rem;
+        font-size: 0.81rem;
+    }
     .pp-table {
         width: 100%;
         border-collapse: collapse;
@@ -516,25 +562,144 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         text-align: left;
         padding: 0.65rem 0.75rem;
         border-bottom: 1px solid #cbd5e1;
+        white-space: nowrap;
     }
     .pp-table td {
-        padding: 0.6rem 0.75rem;
+        padding: 0.58rem 0.7rem;
         border-bottom: 1px solid #e2e8f0;
         vertical-align: middle;
+        transition: background-color 0.14s ease;
+    }
+    .pp-menu-row.is-beranda td {
+        background: #f8fafc;
     }
     .pp-submenu-row td {
         background: #f8fafc;
     }
+    .pp-submenu-row.is-collapsed {
+        display: none;
+    }
+    .pp-menu-row.is-dragging td {
+        opacity: 0.45;
+        background: #ecfdf5 !important;
+    }
+    .pp-menu-row.drop-before td {
+        border-top: 3px solid #0f766e !important;
+    }
+    .pp-menu-row.drop-after td {
+        border-bottom: 3px solid #0f766e !important;
+    }
+    .pp-menu-row.drop-indent td {
+        background: #ccfbf1 !important;
+        border-bottom: 3px dashed #0f766e !important;
+    }
+    .pp-drag-cell {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .pp-drag-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 32px;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        font-weight: 800;
+        font-size: 0.95rem;
+        cursor: grab;
+        user-select: none;
+        flex-shrink: 0;
+    }
+    .pp-drag-handle:hover {
+        border-color: #0f766e;
+        color: #0f766e;
+        background: #f0fdfa;
+    }
+    .pp-drag-handle:active {
+        cursor: grabbing;
+    }
+    .pp-lock-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 32px;
+        border-radius: 6px;
+        border: 1px solid #e2e8f0;
+        background: #f1f5f9;
+        color: #64748b;
+        font-size: 0.82rem;
+        flex-shrink: 0;
+    }
+    .pp-label-cell {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+    .pp-tree-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f766e;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .pp-tree-toggle:hover {
+        background: #f0fdfa;
+        border-color: #0f766e;
+    }
+    .pp-tree-toggle.is-collapsed {
+        transform: rotate(-90deg);
+    }
+    .pp-tree-toggle.is-hidden {
+        visibility: hidden;
+        pointer-events: none;
+    }
     .pp-submenu-indent {
-        padding-left: 1.5rem;
+        padding-left: 1.85rem;
         position: relative;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        width: 100%;
     }
     .pp-submenu-indent::before {
         content: "↳";
         position: absolute;
-        left: 0.45rem;
+        left: 0.65rem;
         color: #0f766e;
+        font-weight: 800;
+        font-size: 0.95rem;
+    }
+    .pp-sub-count {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.14rem 0.48rem;
+        border-radius: 999px;
+        background: #e0f2fe;
+        color: #0369a1;
+        font-size: 0.7rem;
         font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .pp-nest-btn {
+        padding: 0.3rem 0.5rem;
+        font-size: 0.78rem;
+        line-height: 1;
+        min-width: 30px;
     }
 
     /* Modal Cropper Interaktif */
@@ -670,6 +835,142 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         color: #991b1b;
         border: 1px solid #fca5a5;
     }
+
+    /* ========================================================= */
+    /* MODAL DIALOG KONFIRMASI & NOTIFIKASI KUSTOM MODERN        */
+    /* ========================================================= */
+    .pp-dialog-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.64);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        z-index: 10500;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+    }
+    .pp-dialog-backdrop.open {
+        display: flex;
+        animation: ppDialogFadeIn 0.18s ease-out;
+    }
+    @keyframes ppDialogFadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    @keyframes ppDialogScaleIn {
+        from { opacity: 0; transform: translateY(10px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pp-dialog-card {
+        background: #ffffff;
+        border-radius: 18px;
+        width: 100%;
+        max-width: 440px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 24px 54px -12px rgba(15, 23, 42, 0.38);
+        overflow: hidden;
+        animation: ppDialogScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .pp-dialog-top-accent {
+        height: 4px;
+        width: 100%;
+        background: #0f766e;
+    }
+    .pp-dialog-card.variant-danger .pp-dialog-top-accent {
+        background: #dc2626;
+    }
+    .pp-dialog-card.variant-warning .pp-dialog-top-accent {
+        background: #d97706;
+    }
+    .pp-dialog-body {
+        padding: 1.55rem 1.5rem 1.25rem;
+        text-align: center;
+    }
+    .pp-dialog-icon-wrap {
+        width: 58px;
+        height: 58px;
+        border-radius: 16px;
+        margin: 0 auto 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f0fdfa;
+        color: #0f766e;
+        border: 1px solid #99f6e4;
+    }
+    .pp-dialog-card.variant-danger .pp-dialog-icon-wrap {
+        background: #fef2f2;
+        color: #dc2626;
+        border-color: #fecaca;
+    }
+    .pp-dialog-card.variant-warning .pp-dialog-icon-wrap {
+        background: #fffbeb;
+        color: #d97706;
+        border-color: #fde68a;
+    }
+    .pp-dialog-badge {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 0.18rem 0.62rem;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #475569;
+        margin-bottom: 0.55rem;
+    }
+    .pp-dialog-title {
+        margin: 0 0 0.5rem;
+        font-size: 1.12rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.35;
+    }
+    .pp-dialog-message {
+        margin: 0;
+        font-size: 0.88rem;
+        color: #475569;
+        line-height: 1.55;
+    }
+    .pp-dialog-target-box {
+        margin-top: 0.85rem;
+        padding: 0.6rem 0.85rem;
+        border-radius: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: #1e293b;
+        word-break: break-word;
+    }
+    .pp-dialog-footer {
+        padding: 0.95rem 1.5rem 1.35rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.65rem;
+    }
+    .pp-dialog-footer .pp-btn {
+        flex: 1;
+        padding: 0.62rem 1rem;
+        font-size: 0.88rem;
+        border-radius: 10px;
+    }
+    .pp-spinner {
+        width: 15px;
+        height: 15px;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        border-top-color: #ffffff;
+        border-radius: 50%;
+        display: inline-block;
+        animation: ppSpin 0.7s linear infinite;
+    }
+    @keyframes ppSpin {
+        to { transform: rotate(360deg); }
+    }
 </style>
 
 <div class="container-fluid pp-wrap" id="ppPortalPublikRoot">
@@ -733,7 +1034,15 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
     <!-- TAB 1: TAMPILAN & HERO BANNER                             -->
     <!-- ========================================================= -->
     <div id="tab-tampilan" class="pp-tab-panel active">
-        <form action="<?= site_url('admin/pengaturan-publik/simpan-umum') ?>" method="post" enctype="multipart/form-data">
+        <form action="<?= site_url('admin/pengaturan-publik/simpan-umum') ?>"
+              method="post"
+              enctype="multipart/form-data"
+              class="pp-confirm-form"
+              data-confirm-type="save"
+              data-confirm-badge="Tab 1 • Tampilan & Hero"
+              data-confirm-title="Simpan Pengaturan Tampilan & Hero?"
+              data-confirm-message="Perubahan warna tema, gambar banner hero, tombol utama, dan teks berjalan akan diterapkan ke portal publik."
+              data-confirm-btn="Ya, Simpan Tampilan">
             <?= csrf_field() ?>
             <div class="pp-card">
                 <div class="pp-card-header">
@@ -777,8 +1086,10 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
                                     </button>
                                     <?php if ($urlHero !== '' && $bolehUbah): ?>
                                         <a href="<?= site_url('admin/pengaturan-publik/hapus-media/hero_gambar') ?>"
-                                           onclick="return confirm('Hapus gambar banner hero saat ini?')"
-                                           class="pp-btn pp-btn-danger-outline pp-btn-sm">
+                                           class="pp-btn pp-btn-danger-outline pp-btn-sm pp-btn-hapus-media"
+                                           data-confirm-badge="Hapus Media"
+                                           data-confirm-title="Hapus Gambar Banner Hero?"
+                                           data-confirm-message="Gambar latar hero beranda saat ini akan dihapus secara permanen dari server.">
                                             Hapus
                                         </a>
                                     <?php endif; ?>
@@ -866,7 +1177,15 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
     <!-- TAB 2: SAMBUTAN PIMPINAN & PROFIL PUBLIK                  -->
     <!-- ========================================================= -->
     <div id="tab-sambutan" class="pp-tab-panel">
-        <form action="<?= site_url('admin/pengaturan-publik/simpan-sambutan') ?>" method="post" enctype="multipart/form-data">
+        <form action="<?= site_url('admin/pengaturan-publik/simpan-sambutan') ?>"
+              method="post"
+              enctype="multipart/form-data"
+              class="pp-confirm-form"
+              data-confirm-type="save"
+              data-confirm-badge="Tab 2 • Sambutan & Profil"
+              data-confirm-title="Simpan Sambutan & Profil <?= esc($sebutanDesa) ?>?"
+              data-confirm-message="Perubahan foto pimpinan, kata sambutan, jam pelayanan, serta visi dan misi akan disimpan ke portal publik."
+              data-confirm-btn="Ya, Simpan Sambutan">
             <?= csrf_field() ?>
             <div class="pp-card">
                 <div class="pp-card-header">
@@ -920,8 +1239,10 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
                                     </button>
                                     <?php if ($urlFotoPimpinan !== '' && $bolehUbah): ?>
                                         <a href="<?= site_url('admin/pengaturan-publik/hapus-media/sambutan_foto') ?>"
-                                           onclick="return confirm('Hapus foto pimpinan saat ini?')"
-                                           class="pp-btn pp-btn-danger-outline pp-btn-sm">
+                                           class="pp-btn pp-btn-danger-outline pp-btn-sm pp-btn-hapus-media"
+                                           data-confirm-badge="Hapus Media"
+                                           data-confirm-title="Hapus Foto Pimpinan?"
+                                           data-confirm-message="Foto pimpinan saat ini akan dihapus secara permanen dari server.">
                                             Hapus
                                         </a>
                                     <?php endif; ?>
@@ -998,100 +1319,246 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
     <div id="tab-menu" class="pp-tab-panel">
         <div class="pp-card">
             <div class="pp-card-header">
-                <h2>Struktur Menu Navigasi &amp; Seksi Beranda</h2>
-                <?php if ($bolehUbah): ?>
-                    <form action="<?= site_url('admin/pengaturan-publik/reset-menu') ?>" method="post" onsubmit="return confirm('Kembalikan menu bawaan ke susunan awal?')">
-                        <?= csrf_field() ?>
-                        <button type="submit" class="pp-btn pp-btn-outline pp-btn-sm">Reset Menu Bawaan</button>
-                    </form>
-                <?php endif; ?>
+                <h2>Struktur Menu Navigasi, Dropdown &amp; Seksi Beranda</h2>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="pp-btn pp-btn-outline pp-btn-sm" id="ppBtnToggleAllDropdown">
+                        Tutup / Buka Semua Dropdown
+                    </button>
+                    <?php if ($bolehUbah): ?>
+                        <form action="<?= site_url('admin/pengaturan-publik/reset-menu') ?>"
+                              method="post"
+                              class="pp-confirm-form"
+                              data-confirm-type="warning"
+                              data-confirm-badge="Reset Navigasi"
+                              data-confirm-title="Reset Menu ke Susunan Bawaan?"
+                              data-confirm-message="Seluruh perubahan urutan dan menu kustom akan dikembalikan ke susunan awal bawaan sistem."
+                              data-confirm-btn="Ya, Reset Menu">
+                            <?= csrf_field() ?>
+                            <button type="submit" class="pp-btn pp-btn-outline pp-btn-sm">Reset Menu Bawaan</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="pp-card-body">
-                <form action="<?= site_url('admin/pengaturan-publik/simpan-menu') ?>" method="post">
+                <div class="pp-menu-guide">
+                    <div>
+                        <strong>Panduan Pengaturan Menu:</strong> Tarik ikon <strong>⋮⋮</strong> ke atas/bawah untuk mengurutkan menu, atau geser ke kanan / pilih <strong>Penempatan Dropdown</strong> untuk menjadikan submenu. Semua menu dapat diubah dan dihapus kecuali <strong>Beranda</strong>.
+                    </div>
+                    <span style="font-weight:700;white-space:nowrap;">Jangan lupa klik Simpan Pengaturan Menu</span>
+                </div>
+
+                <form action="<?= site_url('admin/pengaturan-publik/simpan-menu') ?>"
+                      method="post"
+                      id="ppFormSimpanMenu"
+                      class="pp-confirm-form"
+                      data-confirm-type="save"
+                      data-confirm-badge="Tab 3 • Menu & Navigasi"
+                      data-confirm-title="Simpan Pengaturan Menu & Dropdown?"
+                      data-confirm-message="Urutan menu, struktur dropdown submenu, URL tujuan, dan visibilitas beranda akan diperbarui."
+                      data-confirm-btn="Ya, Simpan Menu">
                     <?= csrf_field() ?>
                     <div class="table-responsive">
-                        <table class="pp-table">
+                        <table class="pp-table" id="ppMenuTable">
                             <thead>
                                 <tr>
-                                    <th style="width:75px;">Urutan</th>
-                                    <th>Label Menu</th>
-                                    <th>URL Tujuan</th>
-                                    <th style="width:90px;text-align:center;">Aktif</th>
-                                    <th style="width:115px;text-align:center;">Tampil Beranda</th>
-                                    <th style="width:95px;text-align:center;">Tab Baru</th>
-                                    <th style="width:80px;text-align:center;">Aksi</th>
+                                    <th style="width:105px;">Urutan</th>
+                                    <th style="min-width:240px;">Label Menu &amp; Dropdown</th>
+                                    <th style="width:195px;">Penempatan / Induk</th>
+                                    <th style="min-width:185px;">URL Tujuan</th>
+                                    <th style="width:65px;text-align:center;">Aktif</th>
+                                    <th style="width:85px;text-align:center;">Beranda</th>
+                                    <th style="width:75px;text-align:center;">Tab Baru</th>
+                                    <th style="width:125px;text-align:center;">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody id="ppMenuTbody">
+                                <?php
+                                $daftarOpsiInduk = [];
+                                foreach (($menuIndukList ?? []) as $calonInduk) {
+                                    if (! $isMenuBeranda($calonInduk)) {
+                                        $daftarOpsiInduk[] = [
+                                            'kode'  => (string) ($calonInduk['kode_modul'] ?? ''),
+                                            'label' => str_replace('{sebutan_desa}', $sebutanDesa, (string) ($calonInduk['label_menu'] ?? '')),
+                                        ];
+                                    }
+                                }
+                                ?>
                                 <?php foreach (($menuIndukList ?? []) as $induk): ?>
-                                    <?php $idInduk = (int) $induk['id']; ?>
-                                    <tr>
+                                    <?php
+                                    $idInduk    = (int) $induk['id'];
+                                    $kodeInduk  = (string) ($induk['kode_modul'] ?? 'menu_' . $idInduk);
+                                    $berandaRow = $isMenuBeranda($induk);
+                                    $subsInduk  = is_array($submenuMap[$kodeInduk] ?? null) ? $submenuMap[$kodeInduk] : [];
+                                    ?>
+                                    <tr class="pp-menu-row <?= $berandaRow ? 'is-beranda' : '' ?>"
+                                        data-id="<?= $idInduk ?>"
+                                        data-kode="<?= esc($kodeInduk) ?>"
+                                        data-is-beranda="<?= $berandaRow ? '1' : '0' ?>"
+                                        data-level="0"
+                                        data-parent-kode=""
+                                        draggable="<?= ($bolehUbah && ! $berandaRow) ? 'true' : 'false' ?>">
                                         <td>
-                                            <input type="number" name="menu[<?= $idInduk ?>][urutan]" value="<?= (int) $induk['urutan'] ?>" min="1" class="pp-input" style="padding:0.35rem 0.5rem;">
+                                            <div class="pp-drag-cell">
+                                                <?php if ($berandaRow || ! $bolehUbah): ?>
+                                                    <span class="pp-lock-handle" title="Menu Beranda terkunci di posisi utama">🔒</span>
+                                                <?php else: ?>
+                                                    <span class="pp-drag-handle" title="Tarik untuk memindahkan urutan atau geser ke kanan untuk jadikan dropdown">⋮⋮</span>
+                                                <?php endif; ?>
+                                                <input type="number" name="menu[<?= $idInduk ?>][urutan]" value="<?= (int) $induk['urutan'] ?>" min="1" class="pp-input pp-menu-urutan" style="padding:0.35rem 0.45rem;" <?= ($berandaRow || ! $bolehUbah) ? 'readonly' : '' ?>>
+                                            </div>
                                         </td>
                                         <td>
-                                            <input type="text" name="menu[<?= $idInduk ?>][label_menu]" value="<?= esc((string) $induk['label_menu']) ?>" class="pp-input" style="padding:0.35rem 0.6rem;font-weight:600;">
-                                            <?php if (! empty($induk['keterangan'])): ?>
-                                                <div class="pp-help"><?= esc((string) $induk['keterangan']) ?></div>
+                                            <div class="pp-label-cell">
+                                                <button type="button"
+                                                        class="pp-tree-toggle <?= empty($subsInduk) ? 'is-hidden' : '' ?>"
+                                                        data-parent-kode="<?= esc($kodeInduk) ?>"
+                                                        title="Buka / Tutup Submenu Dropdown">▾</button>
+                                                <div style="flex:1;min-width:0;">
+                                                    <div class="d-flex align-items-center gap-1">
+                                                        <input type="text"
+                                                               name="menu[<?= $idInduk ?>][label_menu]"
+                                                               value="<?= esc((string) $induk['label_menu']) ?>"
+                                                               class="pp-input pp-menu-label-input"
+                                                               style="padding:0.35rem 0.6rem;font-weight:600;<?= $berandaRow ? 'background:#f1f5f9;color:#475569;' : '' ?>"
+                                                               <?= ($berandaRow || ! $bolehUbah) ? 'readonly' : '' ?>>
+                                                        <span class="pp-sub-count" style="<?= empty($subsInduk) ? 'display:none;' : '' ?>">
+                                                            <?= count($subsInduk) ?> dropdown
+                                                        </span>
+                                                    </div>
+                                                    <?php if (! empty($induk['keterangan'])): ?>
+                                                        <div class="pp-help"><?= esc((string) $induk['keterangan']) ?></div>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <?php if ($berandaRow): ?>
+                                                <span class="pp-badge-info saved">Menu Utama (Tetap)</span>
+                                                <input type="hidden" name="menu[<?= $idInduk ?>][induk_kode]" value="">
+                                            <?php else: ?>
+                                                <select name="menu[<?= $idInduk ?>][induk_kode]" class="pp-select pp-menu-parent-select" style="padding:0.35rem 0.55rem;font-size:0.82rem;" <?= $bolehUbah ? '' : 'disabled' ?>>
+                                                    <option value="" selected>Menu Utama</option>
+                                                    <?php foreach ($daftarOpsiInduk as $opsi): ?>
+                                                        <?php if ($opsi['kode'] !== '' && $opsi['kode'] !== $kodeInduk): ?>
+                                                            <option value="<?= esc($opsi['kode']) ?>">↳ Dropdown: <?= esc($opsi['label']) ?></option>
+                                                        <?php endif; ?>
+                                                    <?php endforeach; ?>
+                                                </select>
                                             <?php endif; ?>
                                         </td>
                                         <td>
-                                            <?php if ((int) ($induk['is_kustom'] ?? 0) === 1): ?>
-                                                <input type="text" name="menu[<?= $idInduk ?>][url_tujuan]" value="<?= esc((string) $induk['url_tujuan']) ?>" class="pp-input" autocapitalize="off" autocorrect="off" spellcheck="false" style="padding:0.35rem 0.6rem;">
+                                            <?php if ($berandaRow): ?>
+                                                <input type="text" name="menu[<?= $idInduk ?>][url_tujuan]" value="<?= esc((string) $induk['url_tujuan']) ?>" class="pp-input" readonly style="padding:0.35rem 0.6rem;background:#f1f5f9;color:#64748b;">
                                             <?php else: ?>
-                                                <code><?= esc((string) $induk['url_tujuan']) ?></code>
+                                                <input type="text" name="menu[<?= $idInduk ?>][url_tujuan]" value="<?= esc((string) $induk['url_tujuan']) ?>" class="pp-input" autocapitalize="off" autocorrect="off" spellcheck="false" style="padding:0.35rem 0.6rem;" <?= $bolehUbah ? '' : 'readonly' ?>>
                                             <?php endif; ?>
                                         </td>
                                         <td style="text-align:center;">
-                                            <input type="checkbox" name="menu[<?= $idInduk ?>][aktif]" value="1" <?= (int) $induk['aktif'] === 1 ? 'checked' : '' ?>>
-                                        </td>
-                                        <td style="text-align:center;">
-                                            <input type="checkbox" name="menu[<?= $idInduk ?>][tampil_beranda]" value="1" <?= (int) $induk['tampil_beranda'] === 1 ? 'checked' : '' ?>>
-                                        </td>
-                                        <td style="text-align:center;">
-                                            <input type="checkbox" name="menu[<?= $idInduk ?>][buka_tab_baru]" value="1" <?= (int) $induk['buka_tab_baru'] === 1 ? 'checked' : '' ?>>
-                                        </td>
-                                        <td style="text-align:center;">
-                                            <?php if ((int) ($induk['is_kustom'] ?? 0) === 1 && $bolehUbah): ?>
-                                                <a href="<?= site_url('admin/pengaturan-publik/hapus-menu/' . $idInduk) ?>" onclick="return confirm('Hapus tautan menu kustom ini?')" class="pp-btn pp-btn-danger-outline pp-btn-sm">Hapus</a>
+                                            <?php if ($berandaRow): ?>
+                                                <input type="checkbox" checked disabled title="Menu Beranda selalu aktif">
+                                                <input type="hidden" name="menu[<?= $idInduk ?>][aktif]" value="1">
                                             <?php else: ?>
-                                                <span class="text-muted" style="font-size:0.75rem;">Sistem</span>
+                                                <input type="checkbox" name="menu[<?= $idInduk ?>][aktif]" value="1" <?= (int) $induk['aktif'] === 1 ? 'checked' : '' ?> <?= $bolehUbah ? '' : 'disabled' ?>>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align:center;">
+                                            <?php if ($berandaRow): ?>
+                                                <input type="checkbox" checked disabled>
+                                                <input type="hidden" name="menu[<?= $idInduk ?>][tampil_beranda]" value="1">
+                                            <?php else: ?>
+                                                <input type="checkbox" name="menu[<?= $idInduk ?>][tampil_beranda]" value="1" <?= (int) $induk['tampil_beranda'] === 1 ? 'checked' : '' ?> <?= $bolehUbah ? '' : 'disabled' ?>>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align:center;">
+                                            <input type="checkbox" name="menu[<?= $idInduk ?>][buka_tab_baru]" value="1" <?= (int) $induk['buka_tab_baru'] === 1 ? 'checked' : '' ?> <?= ($berandaRow || ! $bolehUbah) ? 'disabled' : '' ?>>
+                                        </td>
+                                        <td style="text-align:center;white-space:nowrap;">
+                                            <?php if ($berandaRow): ?>
+                                                <span class="pp-badge-info" style="font-size:0.72rem;">🔒 Terkunci</span>
+                                            <?php elseif ($bolehUbah): ?>
+                                                <div class="d-flex justify-content-center align-items-center gap-1">
+                                                    <button type="button" class="pp-btn pp-btn-outline pp-btn-sm pp-nest-btn" data-action="indent" title="Jadikan Dropdown Submenu dari menu di atasnya">↳</button>
+                                                    <a href="<?= site_url('admin/pengaturan-publik/hapus-menu/' . $idInduk) ?>"
+                                                       class="pp-btn pp-btn-danger-outline pp-btn-sm pp-btn-hapus-menu"
+                                                       data-label="<?= esc((string) $induk['label_menu']) ?>">Hapus</a>
+                                                </div>
+                                            <?php else: ?>
+                                                <span class="text-muted" style="font-size:0.75rem;">-</span>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
 
-                                    <?php foreach (($submenuMap[$induk['kode_modul']] ?? []) as $sub): ?>
-                                        <?php $idSub = (int) $sub['id']; ?>
-                                        <tr class="pp-submenu-row">
+                                    <?php foreach ($subsInduk as $sub): ?>
+                                        <?php
+                                        $idSub      = (int) $sub['id'];
+                                        $kodeSub    = (string) ($sub['kode_modul'] ?? 'sub_' . $idSub);
+                                        $parentKode = (string) ($sub['induk_kode'] ?? $kodeInduk);
+                                        ?>
+                                        <tr class="pp-menu-row pp-submenu-row"
+                                            data-id="<?= $idSub ?>"
+                                            data-kode="<?= esc($kodeSub) ?>"
+                                            data-is-beranda="0"
+                                            data-level="1"
+                                            data-parent-kode="<?= esc($parentKode) ?>"
+                                            draggable="<?= $bolehUbah ? 'true' : 'false' ?>">
                                             <td>
-                                                <input type="number" name="menu[<?= $idSub ?>][urutan]" value="<?= (int) $sub['urutan'] ?>" min="1" class="pp-input" style="padding:0.35rem 0.5rem;">
-                                            </td>
-                                            <td>
-                                                <div class="pp-submenu-indent">
-                                                    <input type="text" name="menu[<?= $idSub ?>][label_menu]" value="<?= esc((string) $sub['label_menu']) ?>" class="pp-input" style="padding:0.35rem 0.6rem;">
+                                                <div class="pp-drag-cell">
+                                                    <?php if ($bolehUbah): ?>
+                                                        <span class="pp-drag-handle" title="Tarik untuk memindahkan urutan atau geser ke kiri untuk jadikan menu utama">⋮⋮</span>
+                                                    <?php else: ?>
+                                                        <span class="pp-lock-handle">•</span>
+                                                    <?php endif; ?>
+                                                    <input type="number" name="menu[<?= $idSub ?>][urutan]" value="<?= (int) $sub['urutan'] ?>" min="1" class="pp-input pp-menu-urutan" style="padding:0.35rem 0.45rem;" <?= $bolehUbah ? '' : 'readonly' ?>>
                                                 </div>
                                             </td>
                                             <td>
-                                                <?php if ((int) ($sub['is_kustom'] ?? 0) === 1): ?>
-                                                    <input type="text" name="menu[<?= $idSub ?>][url_tujuan]" value="<?= esc((string) $sub['url_tujuan']) ?>" class="pp-input" autocapitalize="off" autocorrect="off" spellcheck="false" style="padding:0.35rem 0.6rem;">
+                                                <div class="pp-label-cell">
+                                                    <button type="button" class="pp-tree-toggle is-hidden" data-parent-kode="<?= esc($kodeSub) ?>">▾</button>
+                                                    <div class="pp-submenu-indent">
+                                                        <input type="text"
+                                                               name="menu[<?= $idSub ?>][label_menu]"
+                                                               value="<?= esc((string) $sub['label_menu']) ?>"
+                                                               class="pp-input pp-menu-label-input"
+                                                               style="padding:0.35rem 0.6rem;"
+                                                               <?= $bolehUbah ? '' : 'readonly' ?>>
+                                                        <span class="pp-sub-count" style="display:none;">0 dropdown</span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <select name="menu[<?= $idSub ?>][induk_kode]" class="pp-select pp-menu-parent-select" style="padding:0.35rem 0.55rem;font-size:0.82rem;" <?= $bolehUbah ? '' : 'disabled' ?>>
+                                                    <option value="">Menu Utama</option>
+                                                    <?php foreach ($daftarOpsiInduk as $opsi): ?>
+                                                        <?php if ($opsi['kode'] !== '' && $opsi['kode'] !== $kodeSub): ?>
+                                                            <option value="<?= esc($opsi['kode']) ?>" <?= $opsi['kode'] === $parentKode ? 'selected' : '' ?>>
+                                                                ↳ Dropdown: <?= esc($opsi['label']) ?>
+                                                            </option>
+                                                        <?php endif; ?>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <input type="text" name="menu[<?= $idSub ?>][url_tujuan]" value="<?= esc((string) $sub['url_tujuan']) ?>" class="pp-input" autocapitalize="off" autocorrect="off" spellcheck="false" style="padding:0.35rem 0.6rem;" <?= $bolehUbah ? '' : 'readonly' ?>>
+                                            </td>
+                                            <td style="text-align:center;">
+                                                <input type="checkbox" name="menu[<?= $idSub ?>][aktif]" value="1" <?= (int) $sub['aktif'] === 1 ? 'checked' : '' ?> <?= $bolehUbah ? '' : 'disabled' ?>>
+                                            </td>
+                                            <td style="text-align:center;">
+                                                <input type="checkbox" name="menu[<?= $idSub ?>][tampil_beranda]" value="1" <?= (int) $sub['tampil_beranda'] === 1 ? 'checked' : '' ?> <?= $bolehUbah ? '' : 'disabled' ?>>
+                                            </td>
+                                            <td style="text-align:center;">
+                                                <input type="checkbox" name="menu[<?= $idSub ?>][buka_tab_baru]" value="1" <?= (int) $sub['buka_tab_baru'] === 1 ? 'checked' : '' ?> <?= $bolehUbah ? '' : 'disabled' ?>>
+                                            </td>
+                                            <td style="text-align:center;white-space:nowrap;">
+                                                <?php if ($bolehUbah): ?>
+                                                    <div class="d-flex justify-content-center align-items-center gap-1">
+                                                        <button type="button" class="pp-btn pp-btn-outline pp-btn-sm pp-nest-btn" data-action="outdent" title="Keluarkan dari dropdown menjadi Menu Utama">↰</button>
+                                                        <a href="<?= site_url('admin/pengaturan-publik/hapus-menu/' . $idSub) ?>"
+                                                           class="pp-btn pp-btn-danger-outline pp-btn-sm pp-btn-hapus-menu"
+                                                           data-label="<?= esc((string) $sub['label_menu']) ?>">Hapus</a>
+                                                    </div>
                                                 <?php else: ?>
-                                                    <code><?= esc((string) $sub['url_tujuan']) ?></code>
-                                                <?php endif; ?>
-                                            </td>
-                                            <td style="text-align:center;">
-                                                <input type="checkbox" name="menu[<?= $idSub ?>][aktif]" value="1" <?= (int) $sub['aktif'] === 1 ? 'checked' : '' ?>>
-                                            </td>
-                                            <td style="text-align:center;">
-                                                <input type="checkbox" name="menu[<?= $idSub ?>][tampil_beranda]" value="1" <?= (int) $sub['tampil_beranda'] === 1 ? 'checked' : '' ?>>
-                                            </td>
-                                            <td style="text-align:center;">
-                                                <input type="checkbox" name="menu[<?= $idSub ?>][buka_tab_baru]" value="1" <?= (int) $sub['buka_tab_baru'] === 1 ? 'checked' : '' ?>>
-                                            </td>
-                                            <td style="text-align:center;">
-                                                <?php if ((int) ($sub['is_kustom'] ?? 0) === 1 && $bolehUbah): ?>
-                                                    <a href="<?= site_url('admin/pengaturan-publik/hapus-menu/' . $idSub) ?>" onclick="return confirm('Hapus submenu kustom ini?')" class="pp-btn pp-btn-danger-outline pp-btn-sm">Hapus</a>
-                                                <?php else: ?>
-                                                    <span class="text-muted" style="font-size:0.75rem;">Sistem</span>
+                                                    <span class="text-muted" style="font-size:0.75rem;">-</span>
                                                 <?php endif; ?>
                                             </td>
                                         </tr>
@@ -1116,7 +1583,14 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
                     <h2>Tambah Tautan Menu / Submenu Kustom</h2>
                 </div>
                 <div class="pp-card-body">
-                    <form action="<?= site_url('admin/pengaturan-publik/tambah-menu-kustom') ?>" method="post">
+                    <form action="<?= site_url('admin/pengaturan-publik/tambah-menu-kustom') ?>"
+                          method="post"
+                          class="pp-confirm-form"
+                          data-confirm-type="save"
+                          data-confirm-badge="Menu Kustom"
+                          data-confirm-title="Tambahkan Tautan Menu Baru?"
+                          data-confirm-message="Tautan menu baru ini akan ditambahkan dan langsung tampil pada navigasi portal publik."
+                          data-confirm-btn="Ya, Tambahkan Menu">
                         <?= csrf_field() ?>
                         <div class="pp-form-grid">
                             <div class="pp-col-4">
@@ -1132,9 +1606,11 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
                                 <select name="induk_kode" class="pp-select">
                                     <option value="">-- Menu Utama (Tingkat Atas) --</option>
                                     <?php foreach (($menuIndukList ?? []) as $induk): ?>
-                                        <option value="<?= esc((string) $induk['kode_modul']) ?>">
-                                            Submenu dari: <?= esc(str_replace('{sebutan_desa}', $sebutanDesa, (string) $induk['label_menu'])) ?>
-                                        </option>
+                                        <?php if (! $isMenuBeranda($induk)): ?>
+                                            <option value="<?= esc((string) $induk['kode_modul']) ?>">
+                                                Submenu dari: <?= esc(str_replace('{sebutan_desa}', $sebutanDesa, (string) $induk['label_menu'])) ?>
+                                            </option>
+                                        <?php endif; ?>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -1156,7 +1632,14 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
     <!-- TAB 4: STATISTIK DEMOGRAFI & JUMLAH WIDGET BERANDA        -->
     <!-- ========================================================= -->
     <div id="tab-statistik" class="pp-tab-panel">
-        <form action="<?= site_url('admin/pengaturan-publik/simpan-statistik') ?>" method="post">
+        <form action="<?= site_url('admin/pengaturan-publik/simpan-statistik') ?>"
+              method="post"
+              class="pp-confirm-form"
+              data-confirm-type="save"
+              data-confirm-badge="Tab 4 • Statistik & Widget"
+              data-confirm-title="Simpan Pengaturan Statistik & Widget?"
+              data-confirm-message="Indikator grafik kependudukan dan batas jumlah tampilan berita, UMKM, serta PPID di beranda akan diperbarui."
+              data-confirm-btn="Ya, Simpan Statistik">
             <?= csrf_field() ?>
             <div class="pp-card">
                 <div class="pp-card-header">
@@ -1216,7 +1699,15 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
     <!-- TAB 5: KONTAK PUBLIK, PETA, SEO & STATUS PORTAL           -->
     <!-- ========================================================= -->
     <div id="tab-kontak" class="pp-tab-panel">
-        <form action="<?= site_url('admin/pengaturan-publik/simpan-kontak') ?>" method="post" enctype="multipart/form-data">
+        <form action="<?= site_url('admin/pengaturan-publik/simpan-kontak') ?>"
+              method="post"
+              enctype="multipart/form-data"
+              class="pp-confirm-form"
+              data-confirm-type="save"
+              data-confirm-badge="Tab 5 • Kontak, Peta & SEO"
+              data-confirm-title="Simpan Kontak, Peta & SEO?"
+              data-confirm-message="Informasi kontak kantor, lokasi Google Maps, media sosial, gambar pratinjau SEO, serta status portal publik akan disimpan."
+              data-confirm-btn="Ya, Simpan Kontak & SEO">
             <?= csrf_field() ?>
             <div class="pp-card">
                 <div class="pp-card-header">
@@ -1392,8 +1883,10 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
                                     </button>
                                     <?php if ($urlOgImage !== '' && $bolehUbah): ?>
                                         <a href="<?= site_url('admin/pengaturan-publik/hapus-media/og_image') ?>"
-                                           onclick="return confirm('Hapus gambar pratinjau SEO saat ini?')"
-                                           class="pp-btn pp-btn-danger-outline pp-btn-sm">
+                                           class="pp-btn pp-btn-danger-outline pp-btn-sm pp-btn-hapus-media"
+                                           data-confirm-badge="Hapus Media SEO"
+                                           data-confirm-title="Hapus Gambar Pratinjau SEO?"
+                                           data-confirm-message="Gambar Open Graph (OG Image) untuk pratinjau tautan WhatsApp dan media sosial akan dihapus secara permanen.">
                                             Hapus
                                         </a>
                                     <?php endif; ?>
@@ -1429,6 +1922,28 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
                 </div>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- ========================================================= -->
+<!-- MODAL DIALOG KONFIRMASI & NOTIFIKASI KUSTOM MODERN        -->
+<!-- ========================================================= -->
+<div id="ppConfirmModal" class="pp-dialog-backdrop" aria-hidden="true">
+    <div id="ppConfirmCard" class="pp-dialog-card variant-save" role="dialog" aria-modal="true" aria-labelledby="ppConfirmTitle">
+        <div class="pp-dialog-top-accent"></div>
+        <div class="pp-dialog-body">
+            <div class="pp-dialog-icon-wrap" id="ppConfirmIcon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+            </div>
+            <div class="pp-dialog-badge" id="ppConfirmBadge">Konfirmasi Aksi</div>
+            <h3 class="pp-dialog-title" id="ppConfirmTitle">Konfirmasi Perubahan</h3>
+            <p class="pp-dialog-message" id="ppConfirmMessage">Apakah Anda yakin ingin melanjutkan aksi ini?</p>
+            <div class="pp-dialog-target-box" id="ppConfirmTargetBox" style="display:none;"></div>
+        </div>
+        <div class="pp-dialog-footer">
+            <button type="button" class="pp-btn pp-btn-outline" id="ppConfirmCancelBtn">Batal</button>
+            <button type="button" class="pp-btn pp-btn-primary" id="ppConfirmOkBtn">Ya, Lanjutkan</button>
+        </div>
     </div>
 </div>
 
@@ -1577,12 +2092,22 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
     }
 
     // ---------------------------------------------------------
-    // 1. NAVIGASI TAB & SINKRONISASI HASH URL
+    // 1. NAVIGASI TAB & PENJAGA POSISI TAB (SESSION STORAGE + HASH)
     // ---------------------------------------------------------
+    const TAB_STORAGE_KEY = 'pp_pengaturan_publik_active_tab';
     const tabBtns   = document.querySelectorAll('.pp-tab-btn');
     const tabPanels = document.querySelectorAll('.pp-tab-panel');
+    let tabAktifSaatIni = 'tab-tampilan';
 
-    function aktifkanTab(tabId) {
+    function simpanPosisiTabAktif(tabId) {
+        if (!tabId) return;
+        tabAktifSaatIni = tabId;
+        try {
+            window.sessionStorage.setItem(TAB_STORAGE_KEY, tabId);
+        } catch (e) {}
+    }
+
+    function aktifkanTab(tabId, perbaruiUrl) {
         let ditemukan = false;
         tabPanels.forEach(function (panel) {
             if (panel.id === tabId) {
@@ -1599,20 +2124,735 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         tabBtns.forEach(function (btn) {
             btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
         });
+        simpanPosisiTabAktif(tabId);
+        if (perbaruiUrl && window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', '#' + tabId);
+        }
     }
 
     tabBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
             const targetId = this.getAttribute('data-tab');
-            aktifkanTab(targetId);
-            if (history.replaceState) {
-                history.replaceState(null, '', '#' + targetId);
-            }
+            aktifkanTab(targetId, true);
         });
     });
 
-    if (window.location.hash) {
-        aktifkanTab(window.location.hash.replace('#', ''));
+    (function pulihkanTabTerakhir() {
+        let tabTujuan = '';
+        if (window.location.hash) {
+            tabTujuan = window.location.hash.replace('#', '').trim();
+        }
+        if (!tabTujuan) {
+            try {
+                tabTujuan = window.sessionStorage.getItem(TAB_STORAGE_KEY) || '';
+            } catch (e) {}
+        }
+        if (tabTujuan) {
+            aktifkanTab(tabTujuan, true);
+        } else if (tabPanels.length > 0) {
+            simpanPosisiTabAktif(tabPanels[0].id);
+        }
+    })();
+
+    // ---------------------------------------------------------
+    // 1A. DIALOG KONFIRMASI & NOTIFIKASI KUSTOM MODERN
+    // ---------------------------------------------------------
+    const confirmModal     = document.getElementById('ppConfirmModal');
+    const confirmCard      = document.getElementById('ppConfirmCard');
+    const confirmIcon      = document.getElementById('ppConfirmIcon');
+    const confirmBadge     = document.getElementById('ppConfirmBadge');
+    const confirmTitle     = document.getElementById('ppConfirmTitle');
+    const confirmMessage   = document.getElementById('ppConfirmMessage');
+    const confirmTargetBox = document.getElementById('ppConfirmTargetBox');
+    const confirmCancelBtn = document.getElementById('ppConfirmCancelBtn');
+    const confirmOkBtn     = document.getElementById('ppConfirmOkBtn');
+
+    let confirmState = {
+        isOpen: false,
+        onConfirm: null,
+        isProcessing: false
+    };
+
+    const ikonDialogMap = {
+        save: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>',
+        danger: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>',
+        warning: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>'
+    };
+
+    function tutupDialogKonfirmasi() {
+        if (!confirmModal || confirmState.isProcessing) return;
+        confirmModal.classList.remove('open');
+        confirmModal.setAttribute('aria-hidden', 'true');
+        confirmState.isOpen = false;
+        confirmState.onConfirm = null;
+    }
+
+    function tampilkanDialogKonfirmasi(opsi) {
+        if (!confirmModal) return;
+        const tipe       = opsi.type || 'save'; // 'save' | 'danger' | 'warning' | 'alert'
+        const badge      = opsi.badge || (tipe === 'danger' ? 'Konfirmasi Penghapusan' : (tipe === 'warning' ? 'Peringatan Sistem' : 'Konfirmasi Simpan'));
+        const title      = opsi.title || 'Konfirmasi Aksi';
+        const message    = opsi.message || 'Apakah Anda yakin ingin melanjutkan aksi ini?';
+        const targetText = opsi.targetText || '';
+        const confirmTxt = opsi.confirmText || (tipe === 'danger' ? 'Ya, Hapus' : 'Ya, Simpan');
+        const cancelTxt  = opsi.cancelText || 'Batal';
+        const isAlert    = tipe === 'alert';
+        const visualType = isAlert ? 'warning' : tipe;
+
+        confirmState.isOpen = true;
+        confirmState.isProcessing = false;
+        confirmState.onConfirm = typeof opsi.onConfirm === 'function' ? opsi.onConfirm : null;
+
+        confirmCard.className = 'pp-dialog-card variant-' + visualType;
+        confirmIcon.innerHTML = ikonDialogMap[visualType] || ikonDialogMap.save;
+        confirmBadge.textContent = badge;
+        confirmTitle.textContent = title;
+        confirmMessage.textContent = message;
+
+        if (targetText) {
+            confirmTargetBox.textContent = targetText;
+            confirmTargetBox.style.display = 'block';
+        } else {
+            confirmTargetBox.textContent = '';
+            confirmTargetBox.style.display = 'none';
+        }
+
+        confirmOkBtn.disabled = false;
+        confirmCancelBtn.disabled = false;
+        confirmOkBtn.textContent = isAlert ? 'Mengerti' : confirmTxt;
+        confirmCancelBtn.textContent = cancelTxt;
+        confirmCancelBtn.style.display = isAlert ? 'none' : 'inline-flex';
+
+        confirmOkBtn.className = 'pp-btn ' + (
+            visualType === 'danger' ? 'pp-btn-danger' :
+            visualType === 'warning' ? 'pp-btn-warning' :
+            'pp-btn-primary'
+        );
+
+        confirmModal.classList.add('open');
+        confirmModal.setAttribute('aria-hidden', 'false');
+        window.setTimeout(function () {
+            confirmOkBtn.focus();
+        }, 30);
+    }
+
+    function tampilkanNotifikasiKustom(judul, pesan) {
+        tampilkanDialogKonfirmasi({
+            type: 'alert',
+            badge: 'Informasi',
+            title: judul,
+            message: pesan
+        });
+    }
+
+    if (confirmCancelBtn) {
+        confirmCancelBtn.addEventListener('click', tutupDialogKonfirmasi);
+    }
+
+    if (confirmModal) {
+        confirmModal.addEventListener('click', function (e) {
+            if (e.target === confirmModal) {
+                tutupDialogKonfirmasi();
+            }
+        });
+    }
+
+    if (confirmOkBtn) {
+        confirmOkBtn.addEventListener('click', function () {
+            if (confirmState.isProcessing) return;
+            const cb = confirmState.onConfirm;
+            if (!cb) {
+                tutupDialogKonfirmasi();
+                return;
+            }
+            confirmState.isProcessing = true;
+            confirmCancelBtn.disabled = true;
+            confirmOkBtn.disabled = true;
+            confirmOkBtn.innerHTML = '<span class="pp-spinner"></span> Memproses...';
+            cb();
+        });
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (!confirmState.isOpen) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            tutupDialogKonfirmasi();
+        }
+    });
+
+    // Hubungkan seluruh form simpan & reset dengan dialog konfirmasi modern + kunci tab aktif
+    document.querySelectorAll('form.pp-confirm-form').forEach(function (formEl) {
+        formEl.addEventListener('submit', function (e) {
+            if (formEl._ppConfirmedSubmit) {
+                return;
+            }
+            e.preventDefault();
+
+            const panelInduk = formEl.closest('.pp-tab-panel');
+            const tabTarget  = panelInduk ? panelInduk.id : tabAktifSaatIni;
+            simpanPosisiTabAktif(tabTarget);
+
+            tampilkanDialogKonfirmasi({
+                type: formEl.getAttribute('data-confirm-type') || 'save',
+                badge: formEl.getAttribute('data-confirm-badge') || 'Konfirmasi Simpan',
+                title: formEl.getAttribute('data-confirm-title') || 'Simpan Perubahan?',
+                message: formEl.getAttribute('data-confirm-message') || 'Perubahan pengaturan akan disimpan ke sistem.',
+                confirmText: formEl.getAttribute('data-confirm-btn') || 'Ya, Simpan',
+                onConfirm: function () {
+                    simpanPosisiTabAktif(tabTarget);
+                    formEl._ppConfirmedSubmit = true;
+                    HTMLFormElement.prototype.submit.call(formEl);
+                }
+            });
+        });
+    });
+
+    // Hubungkan tombol hapus gambar/media (Hero, Foto Pimpinan, OG Image) agar tetap di tab yang sama
+    document.querySelectorAll('.pp-btn-hapus-media').forEach(function (linkEl) {
+        linkEl.addEventListener('click', function (e) {
+            e.preventDefault();
+            const hrefTujuan = this.getAttribute('href');
+            if (!hrefTujuan) return;
+
+            const panelInduk = this.closest('.pp-tab-panel');
+            const tabTarget  = panelInduk ? panelInduk.id : tabAktifSaatIni;
+            simpanPosisiTabAktif(tabTarget);
+
+            tampilkanDialogKonfirmasi({
+                type: 'danger',
+                badge: this.getAttribute('data-confirm-badge') || 'Hapus Media',
+                title: this.getAttribute('data-confirm-title') || 'Hapus Media Ini?',
+                message: this.getAttribute('data-confirm-message') || 'Berkas gambar akan dihapus secara permanen dari server.',
+                confirmText: 'Ya, Hapus Gambar',
+                onConfirm: function () {
+                    simpanPosisiTabAktif(tabTarget);
+                    window.location.assign(hrefTujuan);
+                }
+            });
+        });
+    });
+
+    // ---------------------------------------------------------
+    // 1B. DRAG & DROP, DROPDOWN & PENATAAN MENU NAVIGASI
+    // ---------------------------------------------------------
+    const menuTbody          = document.getElementById('ppMenuTbody');
+    const btnToggleDropdowns = document.getElementById('ppBtnToggleAllDropdown');
+    const sebutanDesaTeks    = <?= json_encode($sebutanDesa) ?>;
+
+    if (menuTbody) {
+        let draggedRow  = null;
+        let dragGroup   = [];
+        let dropTarget  = null;
+        let dropMode    = 'after'; // 'before' | 'after' | 'indent'
+        let semuaTertutup = false;
+
+        function semuaBarisMenu() {
+            return Array.from(menuTbody.querySelectorAll('tr.pp-menu-row'));
+        }
+
+        function ambilSubmenuDariInduk(kodeInduk) {
+            if (!kodeInduk) return [];
+            return semuaBarisMenu().filter(function (r) {
+                return r.getAttribute('data-level') === '1'
+                    && r.getAttribute('data-parent-kode') === kodeInduk;
+            });
+        }
+
+        function bersihkanIndikatorDrop() {
+            semuaBarisMenu().forEach(function (r) {
+                r.classList.remove('drop-before', 'drop-after', 'drop-indent');
+            });
+        }
+
+        function terapkanVisualBaris(row, level, parentKode) {
+            const isSub = level === 1 && parentKode !== '';
+            row.setAttribute('data-level', isSub ? '1' : '0');
+            row.setAttribute('data-parent-kode', isSub ? parentKode : '');
+            row.classList.toggle('pp-submenu-row', isSub);
+
+            const labelCell  = row.querySelector('.pp-label-cell');
+            const labelInput = row.querySelector('.pp-menu-label-input');
+            const subCount   = row.querySelector('.pp-sub-count');
+            const nestBtn    = row.querySelector('.pp-nest-btn');
+
+            if (labelCell && labelInput) {
+                const existingIndent = labelCell.querySelector('.pp-submenu-indent');
+                if (isSub && !existingIndent) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'pp-submenu-indent';
+                    labelInput.parentNode.insertBefore(wrap, labelInput);
+                    wrap.appendChild(labelInput);
+                    if (subCount) wrap.appendChild(subCount);
+                    labelInput.style.fontWeight = '400';
+                } else if (!isSub && existingIndent) {
+                    const holder = document.createElement('div');
+                    holder.style.flex = '1';
+                    holder.style.minWidth = '0';
+                    const inner = document.createElement('div');
+                    inner.className = 'd-flex align-items-center gap-1';
+                    inner.appendChild(labelInput);
+                    if (subCount) inner.appendChild(subCount);
+                    holder.appendChild(inner);
+                    existingIndent.replaceWith(holder);
+                    labelInput.style.fontWeight = '600';
+                }
+            }
+
+            if (nestBtn) {
+                if (isSub) {
+                    nestBtn.setAttribute('data-action', 'outdent');
+                    nestBtn.title = 'Keluarkan dari dropdown menjadi Menu Utama';
+                    nestBtn.textContent = '↰';
+                } else {
+                    nestBtn.setAttribute('data-action', 'indent');
+                    nestBtn.title = 'Jadikan Dropdown Submenu dari menu di atasnya';
+                    nestBtn.textContent = '↳';
+                }
+            }
+        }
+
+        function perbaruiStrukturDanUrutanMenu() {
+            const rows = semuaBarisMenu();
+
+            // Pastikan menu Beranda selalu berada di paling atas dan berstatus Menu Utama
+            const berandaRow = rows.find(function (r) {
+                return r.getAttribute('data-is-beranda') === '1';
+            });
+            if (berandaRow && menuTbody.firstElementChild !== berandaRow) {
+                menuTbody.insertBefore(berandaRow, menuTbody.firstElementChild);
+            }
+
+            const orderedRows = semuaBarisMenu();
+            const daftarIndukAktif = [];
+            const petaJumlahSub = {};
+            let indukTerakhir = null;
+
+            orderedRows.forEach(function (row) {
+                const isBeranda = row.getAttribute('data-is-beranda') === '1';
+                const kode      = row.getAttribute('data-kode') || '';
+                let level       = parseInt(row.getAttribute('data-level') || '0', 10);
+                let parentKode  = row.getAttribute('data-parent-kode') || '';
+
+                if (isBeranda) {
+                    level = 0;
+                    parentKode = '';
+                } else if (level === 1) {
+                    // Validasi induk harus ada dan bukan Beranda
+                    const indukValid = orderedRows.find(function (cand) {
+                        return cand !== row
+                            && cand.getAttribute('data-level') === '0'
+                            && cand.getAttribute('data-is-beranda') !== '1'
+                            && cand.getAttribute('data-kode') === parentKode;
+                    });
+                    if (!indukValid) {
+                        if (indukTerakhir && indukTerakhir.getAttribute('data-is-beranda') !== '1') {
+                            parentKode = indukTerakhir.getAttribute('data-kode') || '';
+                        } else {
+                            level = 0;
+                            parentKode = '';
+                        }
+                    }
+                }
+
+                terapkanVisualBaris(row, level, parentKode);
+
+                if (level === 0) {
+                    indukTerakhir = row;
+                    petaJumlahSub[kode] = 0;
+                    if (!isBeranda && kode !== '') {
+                        const inpLbl = row.querySelector('.pp-menu-label-input');
+                        const lblRaw = inpLbl ? inpLbl.value : kode;
+                        daftarIndukAktif.push({
+                            kode: kode,
+                            label: lblRaw.replace(/\{sebutan_desa\}/g, sebutanDesaTeks)
+                        });
+                    }
+                } else if (parentKode) {
+                    petaJumlahSub[parentKode] = (petaJumlahSub[parentKode] || 0) + 1;
+                }
+            });
+
+            // Hitung ulang nomor urutan & perbarui opsi dropdown induk tiap baris
+            let urutanInduk = 0;
+            const urutanSubPerInduk = {};
+
+            orderedRows.forEach(function (row) {
+                const isBeranda  = row.getAttribute('data-is-beranda') === '1';
+                const kode       = row.getAttribute('data-kode') || '';
+                const level      = parseInt(row.getAttribute('data-level') || '0', 10);
+                const parentKode = row.getAttribute('data-parent-kode') || '';
+                const inputUrut  = row.querySelector('.pp-menu-urutan');
+                const selectInduk = row.querySelector('.pp-menu-parent-select');
+                const toggleBtn  = row.querySelector('.pp-tree-toggle');
+                const subCountEl = row.querySelector('.pp-sub-count');
+                const nestBtn    = row.querySelector('.pp-nest-btn');
+
+                if (level === 0) {
+                    urutanInduk += 1;
+                    if (inputUrut) {
+                        setNilaiInputNormal(inputUrut, String(urutanInduk));
+                    }
+                    const jmlSub = petaJumlahSub[kode] || 0;
+                    if (toggleBtn) {
+                        toggleBtn.classList.toggle('is-hidden', jmlSub === 0);
+                    }
+                    if (subCountEl) {
+                        subCountEl.textContent = jmlSub + ' dropdown';
+                        subCountEl.style.display = jmlSub > 0 ? 'inline-flex' : 'none';
+                    }
+                    if (nestBtn && !isBeranda) {
+                        nestBtn.disabled = jmlSub > 0;
+                        nestBtn.title = jmlSub > 0
+                            ? 'Menu ini memiliki submenu dropdown sehingga tetap menjadi Menu Utama'
+                            : 'Jadikan Dropdown Submenu dari menu di atasnya';
+                    }
+                } else {
+                    urutanSubPerInduk[parentKode] = (urutanSubPerInduk[parentKode] || 0) + 1;
+                    if (inputUrut) {
+                        setNilaiInputNormal(inputUrut, String(urutanSubPerInduk[parentKode]));
+                    }
+                    if (toggleBtn) {
+                        toggleBtn.classList.add('is-hidden');
+                    }
+                    if (subCountEl) {
+                        subCountEl.style.display = 'none';
+                    }
+                }
+
+                // Sinkronkan isi <select name="menu[ID][induk_kode]">
+                if (selectInduk && !isBeranda) {
+                    const punyaSub = (level === 0 && (petaJumlahSub[kode] || 0) > 0);
+                    selectInduk.innerHTML = '';
+
+                    const optUtama = document.createElement('option');
+                    optUtama.value = '';
+                    optUtama.textContent = punyaSub ? 'Menu Utama (Memiliki Submenu)' : 'Menu Utama';
+                    selectInduk.appendChild(optUtama);
+
+                    if (!punyaSub) {
+                        daftarIndukAktif.forEach(function (opsi) {
+                            if (opsi.kode !== kode) {
+                                const opt = document.createElement('option');
+                                opt.value = opsi.kode;
+                                opt.textContent = '↳ Dropdown: ' + opsi.label;
+                                selectInduk.appendChild(opt);
+                            }
+                        });
+                    }
+
+                    selectInduk.value = level === 1 ? parentKode : '';
+                }
+            });
+        }
+
+        function pindahkanIndukDanSubmenu(rowInduk, parentBaruKode) {
+            const kodeRow = rowInduk.getAttribute('data-kode') || '';
+            const anakSaatIni = ambilSubmenuDariInduk(kodeRow);
+            if (anakSaatIni.length > 0 && parentBaruKode !== '') {
+                tampilkanNotifikasiKustom(
+                    'Menu Memiliki Submenu',
+                    'Menu ini masih memiliki submenu dropdown di dalamnya. Keluarkan atau pindahkan submenunya terlebih dahulu.'
+                );
+                perbaruiStrukturDanUrutanMenu();
+                return;
+            }
+
+            if (parentBaruKode === '') {
+                // Promosikan menjadi Menu Utama tepat setelah grup induk sebelumnya
+                const oldParent = rowInduk.getAttribute('data-parent-kode') || '';
+                rowInduk.setAttribute('data-level', '0');
+                rowInduk.setAttribute('data-parent-kode', '');
+                if (oldParent) {
+                    const sisaAnak = ambilSubmenuDariInduk(oldParent);
+                    const indukLama = semuaBarisMenu().find(function (r) {
+                        return r.getAttribute('data-level') === '0' && r.getAttribute('data-kode') === oldParent;
+                    });
+                    const titikSisip = sisaAnak.length > 0 ? sisaAnak[sisaAnak.length - 1] : indukLama;
+                    if (titikSisip && titikSisip.nextSibling !== rowInduk) {
+                        menuTbody.insertBefore(rowInduk, titikSisip.nextSibling);
+                    }
+                }
+            } else {
+                // Jadikan submenu dropdown di bawah induk tujuan
+                const targetInduk = semuaBarisMenu().find(function (r) {
+                    return r.getAttribute('data-level') === '0'
+                        && r.getAttribute('data-is-beranda') !== '1'
+                        && r.getAttribute('data-kode') === parentBaruKode;
+                });
+                if (!targetInduk) return;
+
+                rowInduk.setAttribute('data-level', '1');
+                rowInduk.setAttribute('data-parent-kode', parentBaruKode);
+
+                const anakTarget = ambilSubmenuDariInduk(parentBaruKode).filter(function (r) {
+                    return r !== rowInduk;
+                });
+                const setelahRow = anakTarget.length > 0 ? anakTarget[anakTarget.length - 1] : targetInduk;
+                menuTbody.insertBefore(rowInduk, setelahRow.nextSibling);
+            }
+
+            perbaruiStrukturDanUrutanMenu();
+        }
+
+        // Event: Buka/Tutup Dropdown per Menu Utama
+        menuTbody.addEventListener('click', function (e) {
+            const btnToggle = e.target.closest('.pp-tree-toggle');
+            if (btnToggle) {
+                const kodeParent = btnToggle.getAttribute('data-parent-kode') || '';
+                const sedangTutup = btnToggle.classList.toggle('is-collapsed');
+                ambilSubmenuDariInduk(kodeParent).forEach(function (subRow) {
+                    subRow.classList.toggle('is-collapsed', sedangTutup);
+                });
+                return;
+            }
+
+            // Tombol cepat Indent (↳) / Outdent (↰)
+            const btnNest = e.target.closest('.pp-nest-btn');
+            if (btnNest && !btnNest.disabled) {
+                const row = btnNest.closest('tr.pp-menu-row');
+                if (!row || row.getAttribute('data-is-beranda') === '1') return;
+                const aksi = btnNest.getAttribute('data-action');
+                if (aksi === 'outdent') {
+                    pindahkanIndukDanSubmenu(row, '');
+                } else if (aksi === 'indent') {
+                    const semua = semuaBarisMenu();
+                    const idx = semua.indexOf(row);
+                    let indukAtas = null;
+                    for (let i = idx - 1; i >= 0; i--) {
+                        if (semua[i].getAttribute('data-level') === '0' && semua[i].getAttribute('data-is-beranda') !== '1') {
+                            indukAtas = semua[i];
+                            break;
+                        }
+                    }
+                    if (indukAtas) {
+                        pindahkanIndukDanSubmenu(row, indukAtas.getAttribute('data-kode') || '');
+                    } else {
+                        tampilkanNotifikasiKustom(
+                            'Tidak Dapat Dijadikan Submenu',
+                            'Tidak ada Menu Utama di atasnya yang dapat dijadikan induk dropdown.'
+                        );
+                    }
+                }
+                return;
+            }
+
+            // Konfirmasi Hapus Menu dengan Modal Kustom Modern & Tetap di Tab Menu
+            const btnHapus = e.target.closest('.pp-btn-hapus-menu');
+            if (btnHapus) {
+                e.preventDefault();
+                const hrefHapus = btnHapus.getAttribute('href');
+                if (!hrefHapus) return;
+
+                const row = btnHapus.closest('tr.pp-menu-row');
+                const namaMenu = btnHapus.getAttribute('data-label') || 'menu ini';
+                const kodeMenu = row ? (row.getAttribute('data-kode') || '') : '';
+                const jmlAnak  = row && row.getAttribute('data-level') === '0'
+                    ? ambilSubmenuDariInduk(kodeMenu).length
+                    : 0;
+
+                const pesanKonfirm = jmlAnak > 0
+                    ? 'Menu utama ini memiliki ' + jmlAnak + ' submenu dropdown di dalamnya. Menghapus menu ini akan menghapus seluruh submenu terkait secara permanen.'
+                    : 'Tautan navigasi ini akan dihapus secara permanen dari portal publik.';
+
+                simpanPosisiTabAktif('tab-menu');
+
+                tampilkanDialogKonfirmasi({
+                    type: 'danger',
+                    badge: 'Hapus Menu Navigasi',
+                    title: 'Hapus Item Menu Ini?',
+                    message: pesanKonfirm,
+                    targetText: namaMenu + (jmlAnak > 0 ? ' (+ ' + jmlAnak + ' submenu dropdown)' : ''),
+                    confirmText: 'Ya, Hapus Menu',
+                    onConfirm: function () {
+                        simpanPosisiTabAktif('tab-menu');
+                        window.location.assign(hrefHapus);
+                    }
+                });
+            }
+        });
+
+        // Event: Ubah Dropdown Induk dari <select>
+        menuTbody.addEventListener('change', function (e) {
+            const sel = e.target.closest('.pp-menu-parent-select');
+            if (!sel) return;
+            const row = sel.closest('tr.pp-menu-row');
+            if (!row) return;
+            pindahkanIndukDanSubmenu(row, sel.value);
+        });
+
+        // Perbarui label opsi dropdown saat admin mengetik perubahan label menu induk
+        menuTbody.addEventListener('input', function (e) {
+            const inp = e.target.closest('.pp-menu-label-input');
+            if (!inp) return;
+            const row = inp.closest('tr.pp-menu-row');
+            if (row && row.getAttribute('data-level') === '0') {
+                perbaruiStrukturDanUrutanMenu();
+            }
+        });
+
+        // Tombol Buka/Tutup Semua Dropdown sekaligus
+        if (btnToggleDropdowns) {
+            btnToggleDropdowns.addEventListener('click', function () {
+                semuaTertutup = !semuaTertutup;
+                menuTbody.querySelectorAll('.pp-tree-toggle:not(.is-hidden)').forEach(function (btn) {
+                    btn.classList.toggle('is-collapsed', semuaTertutup);
+                });
+                menuTbody.querySelectorAll('tr.pp-submenu-row').forEach(function (subRow) {
+                    subRow.classList.toggle('is-collapsed', semuaTertutup);
+                });
+            });
+        }
+
+        // Drag & Drop Baris Menu
+        menuTbody.addEventListener('dragstart', function (e) {
+            const row = e.target.closest('tr.pp-menu-row');
+            if (!row || row.getAttribute('data-is-beranda') === '1' || row.getAttribute('draggable') !== 'true') {
+                e.preventDefault();
+                return;
+            }
+            // Jangan mulai drag jika pengguna sedang menyeleksi teks di dalam input/select
+            if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(document.activeElement?.tagName || '')) {
+                document.activeElement.blur();
+            }
+
+            draggedRow = row;
+            const kodeRow = row.getAttribute('data-kode') || '';
+            const isInduk = row.getAttribute('data-level') === '0';
+            dragGroup = isInduk ? [row].concat(ambilSubmenuDariInduk(kodeRow)) : [row];
+
+            dragGroup.forEach(function (r) {
+                r.classList.add('is-dragging');
+            });
+
+            if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', row.getAttribute('data-id') || '');
+            }
+        });
+
+        menuTbody.addEventListener('dragover', function (e) {
+            if (!draggedRow) return;
+            e.preventDefault();
+
+            const targetRow = e.target.closest('tr.pp-menu-row');
+            if (!targetRow || dragGroup.includes(targetRow)) {
+                return;
+            }
+
+            bersihkanIndikatorDrop();
+            dropTarget = targetRow;
+
+            const rect = targetRow.getBoundingClientRect();
+            const offsetY = e.clientY - rect.top;
+            const offsetX = e.clientX - rect.left;
+            const isTargetBeranda = targetRow.getAttribute('data-is-beranda') === '1';
+            const draggedPunyaAnak = dragGroup.length > 1;
+
+            // Beranda tidak bisa didahului atau dijadikan induk dropdown
+            if (isTargetBeranda) {
+                dropMode = 'after';
+                targetRow.classList.add('drop-after');
+                return;
+            }
+
+            // Geser pointer ke kanan (> 135px dari kiri tabel) untuk menjadikan Dropdown Submenu
+            if (!draggedPunyaAnak && offsetX > 135 && offsetY >= rect.height * 0.25) {
+                dropMode = 'indent';
+                targetRow.classList.add('drop-indent');
+            } else if (offsetY < rect.height / 2) {
+                dropMode = 'before';
+                targetRow.classList.add('drop-before');
+            } else {
+                dropMode = 'after';
+                targetRow.classList.add('drop-after');
+            }
+        });
+
+        menuTbody.addEventListener('dragleave', function (e) {
+            if (!menuTbody.contains(e.relatedTarget)) {
+                bersihkanIndikatorDrop();
+            }
+        });
+
+        menuTbody.addEventListener('drop', function (e) {
+            if (!draggedRow) return;
+            e.preventDefault();
+            bersihkanIndikatorDrop();
+
+            if (!dropTarget || dragGroup.includes(dropTarget)) {
+                return;
+            }
+
+            const targetLevel  = parseInt(dropTarget.getAttribute('data-level') || '0', 10);
+            const targetKode   = dropTarget.getAttribute('data-kode') || '';
+            const targetParent = dropTarget.getAttribute('data-parent-kode') || '';
+            const draggedPunyaAnak = dragGroup.length > 1;
+
+            if (dropMode === 'indent' && !draggedPunyaAnak) {
+                // Jadikan submenu dari targetRow (jika induk) atau induknya targetRow (jika submenu)
+                const indukTujuanKode = targetLevel === 0 ? targetKode : targetParent;
+                if (indukTujuanKode) {
+                    draggedRow.setAttribute('data-level', '1');
+                    draggedRow.setAttribute('data-parent-kode', indukTujuanKode);
+                    menuTbody.insertBefore(draggedRow, dropTarget.nextSibling);
+                }
+            } else if (dropMode === 'before') {
+                if (targetLevel === 1 && !draggedPunyaAnak) {
+                    draggedRow.setAttribute('data-level', '1');
+                    draggedRow.setAttribute('data-parent-kode', targetParent);
+                } else {
+                    draggedRow.setAttribute('data-level', '0');
+                    draggedRow.setAttribute('data-parent-kode', '');
+                }
+                dragGroup.forEach(function (r) {
+                    menuTbody.insertBefore(r, dropTarget);
+                });
+            } else {
+                // dropMode === 'after'
+                let anchorAfter = dropTarget;
+                if (targetLevel === 0) {
+                    const anakTarget = ambilSubmenuDariInduk(targetKode).filter(function (r) {
+                        return !dragGroup.includes(r);
+                    });
+                    if (anakTarget.length > 0 && draggedPunyaAnak) {
+                        anchorAfter = anakTarget[anakTarget.length - 1];
+                    }
+                }
+
+                if (targetLevel === 1 && !draggedPunyaAnak) {
+                    draggedRow.setAttribute('data-level', '1');
+                    draggedRow.setAttribute('data-parent-kode', targetParent);
+                } else if (targetLevel === 0 && ambilSubmenuDariInduk(targetKode).filter(function (r) { return !dragGroup.includes(r); }).length > 0 && !draggedPunyaAnak) {
+                    // Dijatuhkan tepat di bawah induk yang sedang terbuka submenunya -> masukkan sebagai submenu pertama
+                    draggedRow.setAttribute('data-level', '1');
+                    draggedRow.setAttribute('data-parent-kode', targetKode);
+                } else {
+                    draggedRow.setAttribute('data-level', '0');
+                    draggedRow.setAttribute('data-parent-kode', '');
+                }
+
+                let refNode = anchorAfter.nextSibling;
+                dragGroup.forEach(function (r) {
+                    menuTbody.insertBefore(r, refNode);
+                });
+            }
+
+            perbaruiStrukturDanUrutanMenu();
+        });
+
+        menuTbody.addEventListener('dragend', function () {
+            bersihkanIndikatorDrop();
+            dragGroup.forEach(function (r) {
+                r.classList.remove('is-dragging');
+            });
+            draggedRow = null;
+            dragGroup  = [];
+            dropTarget = null;
+        });
+
+        // Sinkronisasi awal saat halaman dimuat
+        perbaruiStrukturDanUrutanMenu();
     }
 
     // ---------------------------------------------------------
@@ -2209,7 +3449,10 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
             setRasioAktif(defaultRatio);
         };
         img.onerror = function () {
-            alert('Gagal memuat gambar ke editor crop. Pastikan format berkas JPG, PNG, atau WEBP.');
+            tampilkanNotifikasiKustom(
+                'Gagal Memuat Gambar',
+                'Gambar tidak dapat dimuat ke editor crop. Pastikan format berkas JPG, PNG, atau WEBP.'
+            );
         };
         img.src = imageSrc;
     }
@@ -2457,11 +3700,11 @@ $urlEmbedAwal   = trim((string) ($petaAwal['embed_url'] ?? ''));
         if (!file) return;
         const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
         if (!validTypes.includes(file.type)) {
-            alert('Format gambar harus JPG, PNG, atau WEBP.');
+            tampilkanNotifikasiKustom('Format Tidak Didukung', 'Format berkas gambar harus JPG, PNG, atau WEBP.');
             return;
         }
         if (file.size > 12 * 1024 * 1024) {
-            alert('Ukuran file gambar maksimal 12 MB.');
+            tampilkanNotifikasiKustom('Ukuran Terlalu Besar', 'Ukuran file gambar maksimal 12 MB.');
             return;
         }
 

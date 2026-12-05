@@ -251,19 +251,19 @@ $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) {
     $routes->post('super-admin/toggle-status/(:num)', 'Admin\SuperAdminController::toggleStatus/$1');
     $routes->post('super-admin/hapus/(:num)', 'Admin\SuperAdminController::hapus/$1');
 
-    // Di dalam grup admin: $routes->group('admin', ['filter' => 'adminAuth'], static function ($routes) { ... });
+    // Pengaturan Portal Publik
     $routes->group('pengaturan-publik', static function ($routes) {
         $routes->get('/', 'Admin\PengaturanPublikController::index');
         $routes->post('simpan-umum', 'Admin\PengaturanPublikController::simpanUmum');
         $routes->post('simpan-sambutan', 'Admin\PengaturanPublikController::simpanSambutan');
         $routes->post('simpan-menu', 'Admin\PengaturanPublikController::simpanMenu');
         $routes->post('tambah-menu-kustom', 'Admin\PengaturanPublikController::tambahMenuKustom');
-        $routes->post('hapus-menu/(:num)', 'Admin\PengaturanPublikController::hapusMenu/$1');
+        $routes->match(['get', 'post'], 'hapus-menu/(:num)', 'Admin\PengaturanPublikController::hapusMenu/$1');
         $routes->post('reset-menu', 'Admin\PengaturanPublikController::resetMenu');
         $routes->post('simpan-statistik', 'Admin\PengaturanPublikController::simpanStatistik');
         $routes->post('simpan-kontak', 'Admin\PengaturanPublikController::simpanKontak');
-        $routes->post('hapus-media/(:segment)', 'Admin\PengaturanPublikController::hapusMedia/$1');
-        $routes->match(['get', 'post'], 'pengaturan-publik/resolve-maps', 'Admin\PengaturanPublikController::resolveMaps');
+        $routes->match(['get', 'post'], 'hapus-media/(:segment)', 'Admin\PengaturanPublikController::hapusMedia/$1');
+        $routes->match(['get', 'post'], 'resolve-maps', 'Admin\PengaturanPublikController::resolveMaps');
     });
 });
 
