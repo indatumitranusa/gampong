@@ -69,7 +69,7 @@ foreach ($definisiKolom as $def) {
         }
     </style>
     <style>
-        * {
+- {
             box-sizing: border-box;
         }
         body {
@@ -241,6 +241,7 @@ foreach ($definisiKolom as $def) {
         .nama-pejabat {
             font-weight: 700;
             text-decoration: underline;
+            text-transform: uppercase;
         }
         @media print {
             body {
@@ -375,7 +376,7 @@ foreach ($definisiKolom as $def) {
                         <?php endif; ?>
                         <div class="baris-jabatan-ttd"><?= esc($jabatanTampil) ?></div>
                         <div class="ruang-ttd"></div>
-                        <div class="nama-pejabat"><?= esc($surat['penanda_tangan_nama'] ?? '') ?></div>
+                        <div class="nama-pejabat"><?= esc(function_exists('mb_strtoupper') ? mb_strtoupper((string) ($surat['penanda_tangan_nama'] ?? ''), 'UTF-8') : strtoupper((string) ($surat['penanda_tangan_nama'] ?? ''))) ?></div>
                         <?php if (! empty($surat['penanda_tangan_nip'])): ?>
                             <div>NIP. <?= esc($surat['penanda_tangan_nip']) ?></div>
                         <?php endif; ?>
