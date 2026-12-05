@@ -59,7 +59,7 @@ foreach ($definisiKolom as $def) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=900">
     <title><?= esc($judul_halaman) ?></title>
     <?= $this->include('partials/_favicon') ?>
     <style id="styleUkuranHalaman">
@@ -69,27 +69,33 @@ foreach ($definisiKolom as $def) {
         }
     </style>
     <style>
-- {
+        * {
             box-sizing: border-box;
         }
-        body {
+        html, body {
             margin: 0;
             padding: 0;
+            min-width: 900px;
             background: #e9ecef;
             font-family: "Times New Roman", Times, serif;
             font-size: 13pt;
             line-height: 1.5;
             color: #000000;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
         }
         .toolbar-cetak {
+            width: 100%;
+            min-width: 900px;
             background: #1e293b;
             color: #ffffff;
             padding: 10px 20px;
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             justify-content: space-between;
             align-items: center;
             gap: 10px;
+            white-space: nowrap;
             font-family: system-ui, -apple-system, sans-serif;
             font-size: 13px;
             position: sticky;
@@ -244,7 +250,9 @@ foreach ($definisiKolom as $def) {
             text-transform: uppercase;
         }
         @media print {
-            body {
+            html, body {
+                min-width: 0 !important;
+                width: auto !important;
                 background: #ffffff;
             }
             .toolbar-cetak {
