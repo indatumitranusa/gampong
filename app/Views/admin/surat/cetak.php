@@ -59,16 +59,16 @@ foreach ($definisiKolom as $def) {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=900">
+    <meta name="viewport" id="metaViewport" content="width=900">
     <title><?= esc($judul_halaman) ?></title>
     <?= $this->include('partials/_favicon') ?>
     <style id="styleUkuranHalaman">
         @page {
             size: <?= $isA4Default ? 'A4 portrait' : '215mm 330mm' ?>;
-            margin: 14mm 18mm 14mm 20mm;
+            margin: 0;
         }
     </style>
-    <style>
+    <style id="styleUtamaSurat">
         * {
             box-sizing: border-box;
         }
@@ -252,18 +252,38 @@ foreach ($definisiKolom as $def) {
         @media print {
             html, body {
                 min-width: 0 !important;
-                width: auto !important;
-                background: #ffffff;
+                width: 100% !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
             }
             .toolbar-cetak {
                 display: none !important;
             }
-            .lembar-kertas {
+            .lembar-kertas,
+            .lembar-kertas.ukuran-a4 {
                 width: 100% !important;
+                max-width: 100% !important;
                 min-height: auto !important;
                 margin: 0 !important;
-                padding: 0 !important;
+                padding: 6mm 18mm 8mm 20mm !important;
                 box-shadow: none !important;
+                top: 0 !important;
+                left: 0 !important;
+            }
+            #lembarKertas > *:first-child,
+            #lembarKertas > *:first-child > *:first-child {
+                margin-top: 0 !important;
+                padding-top: 0 !important;
+            }
+            #lembarKertas > *:first-child h1,
+            #lembarKertas > *:first-child h2,
+            #lembarKertas > *:first-child h3,
+            #lembarKertas > *:first-child h4,
+            #lembarKertas > *:first-child p,
+            #lembarKertas > *:first-child table {
+                margin-top: 0 !important;
             }
         }
     </style>
@@ -279,7 +299,7 @@ foreach ($definisiKolom as $def) {
                 <option value="f4" <?= ! $isA4Default ? 'selected' : '' ?>>F4 / Folio (215 x 330 mm)</option>
                 <option value="a4" <?= $isA4Default ? 'selected' : '' ?>>A4 (210 x 297 mm)</option>
             </select>
-            <button type="button" class="btn-cetak-utama" onclick="window.print()">Cetak / Simpan PDF</button>
+            <button type="button" class="btn-cetak-utama" onclick="cetakSurat()">Cetak / Simpan PDF</button>
             <a href="<?= site_url('admin/surat') ?>">Tutup</a>
         </div>
     </div>
@@ -396,6 +416,8 @@ foreach ($definisiKolom as $def) {
 
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
     <script>
+        const judulDokumenAsli = document.title;
+
         document.addEventListener('DOMContentLoaded', function () {
             const wadah = document.getElementById('wadahQrVerifikasi');
             const urlVerif = <?= json_encode($urlVerifikasi) ?>;
@@ -414,14 +436,106 @@ foreach ($definisiKolom as $def) {
         function ubahUkuranKertas(ukuran) {
             const lembar = document.getElementById('lembarKertas');
             const stylePage = document.getElementById('styleUkuranHalaman');
+            const ukuranPage = ukuran === 'a4' ? 'A4 portrait' : '215mm 330mm';
             if (ukuran === 'a4') {
                 lembar.classList.add('ukuran-a4');
-                stylePage.textContent = '@page { size: A4 portrait; margin: 14mm 18mm 14mm 20mm; }';
             } else {
                 lembar.classList.remove('ukuran-a4');
-                stylePage.textContent = '@page { size: 215mm 330mm; margin: 14mm 18mm 14mm 20mm; }';
+            }
+            stylePage.textContent = '@page { size: ' + ukuranPage + '; margin: 0; }';
+        }
+
+        function cetakSurat() {
+            const lembarAsli = document.getElementById('lembarKertas');
+            if (!lembarAsli) {
+                window.print();
+                return;
+            }
+
+            const salinan = lembarAsli.cloneNode(true);
+
+            // Pastikan QR code yang dirender sebagai canvas ikut tersalin sebagai gambar tajam
+            const canvasAsli = lembarAsli.querySelector('#wadahQrVerifikasi canvas');
+            const wadahSalinan = salinan.querySelector('#wadahQrVerifikasi');
+            if (canvasAsli && wadahSalinan) {
+                try {
+                    const dataQr = canvasAsli.toDataURL('image/png');
+                    wadahSalinan.innerHTML = '<img src="' + dataQr + '" alt="QR Verifikasi" style="width:108px;height:108px;">';
+                } catch (e) {}
+            }
+
+            let semuaStyle = '';
+            document.querySelectorAll('style').forEach(function (st) {
+                semuaStyle += st.outerHTML + '\n';
+            });
+
+            const lama = document.getElementById('iframeCetakBersih');
+            if (lama) {
+                lama.remove();
+            }
+
+            const iframe = document.createElement('iframe');
+            iframe.id = 'iframeCetakBersih';
+            iframe.style.position = 'fixed';
+            iframe.style.right = '0';
+            iframe.style.bottom = '0';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = '0';
+            document.body.appendChild(iframe);
+
+            const docCetak = iframe.contentWindow.document;
+            docCetak.open();
+            docCetak.write(
+                '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title></title>' +
+                '<base href="' + document.baseURI + '">' +
+                semuaStyle +
+                '</head><body>' + salinan.outerHTML + '</body></html>'
+            );
+            docCetak.close();
+
+            const jalankanPrint = function () {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            };
+
+            const daftarGambar = Array.from(docCetak.images || []);
+            if (daftarGambar.length === 0) {
+                setTimeout(jalankanPrint, 120);
+            } else {
+                let selesai = 0;
+                const cekSelesai = function () {
+                    selesai++;
+                    if (selesai >= daftarGambar.length) {
+                        setTimeout(jalankanPrint, 80);
+                    }
+                };
+                daftarGambar.forEach(function (img) {
+                    if (img.complete) {
+                        cekSelesai();
+                    } else {
+                        img.addEventListener('load', cekSelesai);
+                        img.addEventListener('error', cekSelesai);
+                    }
+                });
             }
         }
+
+        window.addEventListener('beforeprint', function () {
+            const metaViewport = document.getElementById('metaViewport');
+            if (metaViewport) {
+                metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0');
+            }
+            document.title = '\u00A0';
+        });
+
+        window.addEventListener('afterprint', function () {
+            const metaViewport = document.getElementById('metaViewport');
+            if (metaViewport) {
+                metaViewport.setAttribute('content', 'width=900');
+            }
+            document.title = judulDokumenAsli;
+        });
     </script>
 </body>
 </html>
