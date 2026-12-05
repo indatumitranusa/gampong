@@ -18,7 +18,8 @@ $routes->match(['get', 'post'], 'cek-bansos', 'LayananPublikController::cekBanso
 $routes->match(['get', 'post'], 'verifikasi-surat', 'LayananPublikController::verifikasiSurat');
 $routes->get('verifikasi-surat/(:any)', 'LayananPublikController::verifikasiSurat/$1');
 $routes->get('cek-surat/(:any)', 'LayananPublikController::verifikasiSurat/$1');
-
+$routes->get('berita', 'Publik\BeritaController::index');
+$routes->get('berita/(:segment)', 'Publik\BeritaController::detail/$1');
 // Rute Halaman Publik Tambahan
 $routes->get('lembaga', 'PortalPublikController::lembaga');
 $routes->get('apbg', 'PortalPublikController::apbg');
