@@ -8,79 +8,123 @@ use Config\Database;
 
 class BeritaController extends BaseController
 {
-    /**
-     * Ambil identitas & pengaturan dasar gampong untuk konsistensi _header & _footer
-     */
-    private function getDataUmumPublik($db): array
+    public function __construct()
     {
-        $profil = [];
-        foreach (['profil_desa', 'profil_gampong', 'pengaturan_desa', 'identitas_desa', 'settings'] as $tbl) {
-            if ($db->tableExists($tbl)) {
-                $row = $db->table($tbl)->get()->getRowArray();
-                if (is_array($row)) {
-                    $profil = $row;
-                    break;
-                }
-            }
+        helper(['text', 'url']);
+        if (is_file(APPPATH . 'Helpers/portal_publik_helper.php')) {
+            helper('portal_publik');
         }
+    }
 
-        $sebutanDesa = function_exists('pengaturan_desa')
-            ? pengaturan_desa('sebutan_desa', 'Gampong')
-            : ($profil['sebutan_desa'] ?? 'Gampong');
-
-        $namaDesa = function_exists('pengaturan_desa')
-            ? pengaturan_desa('nama_desa', '')
-            : ($profil['nama_desa'] ?? $profil['nama_gampong'] ?? $profil['nama'] ?? '');
-
-        $desaLengkap = trim($sebutanDesa . ' ' . $namaDesa);
-        if ($desaLengkap === '' || $desaLengkap === $sebutanDesa) {
-            $desaLengkap = 'Gampong Bantayan Barat';
+    private function resolveAssetUrl(?string $nilai, string $defaultFolder = 'uploads/berita/'): string
+    {
+        $val = trim((string) $nilai);
+        if ($val === '') {
+            return '';
         }
-
-        return [
-            'profil'      => $profil,
-            'sebutanDesa' => $sebutanDesa,
-            'desaLengkap' => $desaLengkap,
-        ];
+        if (preg_match('~^(https?:)?//~i', $val) || str_starts_with($val, 'data:')) {
+            return $val;
+        }
+        $bersih = ltrim($val, '/');
+        if (strpos($bersih, '/') !== false) {
+            return base_url($bersih);
+        }
+        return base_url(rtrim($defaultFolder, '/') . '/' . $bersih);
     }
 
     /**
-     * Lengkapi URL file gambar yang disimpan admin di public/uploads/berita/
+     * Ambil identitas, pengaturan, menu dinamis, logo & favicon identik dengan Beranda
      */
+    private function getDataUmumPublik($db): array
+    {
+        $identitasDesa = function_exists('ambil_identitas_pengaturan_desa')
+            ? ambil_identitas_pengaturan_desa()
+            : [];
+        if (! is_array($identitasDesa)) {
+            $identitasDesa = [];
+        }
+
+        $pengaturan = function_exists('semua_pengaturan_publik')
+            ? semua_pengaturan_publik()
+            : [];
+        if (! is_array($pengaturan)) {
+            $pengaturan = [];
+        }
+
+        $sebutanDesa = trim((string) ($pengaturan['sebutan_desa'] ?? ($identitasDesa['sebutan_desa'] ?? 'Gampong'))) ?: 'Gampong';
+        $namaDesa    = trim((string) ($pengaturan['nama_desa'] ?? ($identitasDesa['nama_desa'] ?? '')));
+        $desaLengkap = trim($sebutanDesa . ' ' . $namaDesa);
+        if ($desaLengkap === '' || strcasecmp($desaLengkap, $sebutanDesa) === 0) {
+            $desaLengkap = 'Gampong Bantayan Barat';
+        }
+
+        $menuData = function_exists('menu_publik_terstruktur')
+            ? menu_publik_terstruktur($sebutanDesa)
+            : ['induk' => [], 'submenu_map' => [], 'status_modul' => []];
+        if (! is_array($menuData)) {
+            $menuData = ['induk' => [], 'submenu_map' => [], 'status_modul' => []];
+        }
+
+        $logoDesaUrl = trim((string) (
+            $pengaturan['logo_desa_url']
+            ?? $identitasDesa['resolved_logo_url']
+            ?? $this->resolveAssetUrl((string) ($pengaturan['logo_desa'] ?? ($identitasDesa['logo_desa'] ?? '')), 'uploads/profil/')
+        ));
+
+        $faviconDesaUrl = trim((string) (
+            $pengaturan['favicon_desa_url']
+            ?? $identitasDesa['resolved_favicon_url']
+            ?? $this->resolveAssetUrl((string) ($pengaturan['favicon'] ?? ($identitasDesa['favicon'] ?? '')), 'uploads/profil/')
+            ?: $logoDesaUrl
+        ));
+
+        return [
+            'identitasDesa'  => $identitasDesa,
+            'pengaturan'     => $pengaturan,
+            'sebutanDesa'    => $sebutanDesa,
+            'namaDesa'       => $namaDesa,
+            'desaLengkap'    => $desaLengkap,
+            'logoDesaUrl'    => $logoDesaUrl,
+            'faviconDesaUrl' => $faviconDesaUrl,
+            'menuData'       => $menuData,
+        ];
+    }
+
     private function formatMediaBerita(array $row): array
     {
-        $buatUrl = static function (?string $file): string {
-            $val = trim((string) $file);
-            if ($val === '') {
-                return '';
-            }
-            if (preg_match('~^https?://~i', $val)) {
-                return $val;
-            }
-            if (strpos($val, '/') !== false) {
-                return base_url(ltrim($val, '/'));
-            }
-            return base_url('uploads/berita/' . $val);
-        };
-
-        $row['cover_url']        = $buatUrl($row['gambar_utama'] ?? '');
-        $row['banner_atas_url']  = $buatUrl($row['banner_atas'] ?? '');
-        $row['banner_bawah_url'] = $buatUrl($row['banner_bawah'] ?? '');
+        $row['cover_url']        = $this->resolveAssetUrl($row['gambar_utama'] ?? '', 'uploads/berita/');
+        $row['banner_atas_url']  = $this->resolveAssetUrl($row['banner_atas'] ?? '', 'uploads/berita/');
+        $row['banner_bawah_url'] = $this->resolveAssetUrl($row['banner_bawah'] ?? '', 'uploads/berita/');
 
         return $row;
     }
 
-    /**
-     * Halaman Daftar Berita Publik (/berita)
-     */
+    private function susunJudulHalaman(string $judulKonten, string $desaLengkap, string $kategori = ''): string
+    {
+        $judulBersih = trim(strip_tags($judulKonten));
+        $desaBersih  = trim(strip_tags($desaLengkap));
+        $katBersih   = trim(strip_tags($kategori));
+
+        if ($judulBersih === '') {
+            $judulBersih = 'Berita & Informasi';
+        }
+        if (stripos($judulBersih, $desaBersih) !== false) {
+            return $judulBersih;
+        }
+        if ($katBersih !== '' && stripos($judulBersih, $katBersih) === false) {
+            return $judulBersih . ' — ' . $katBersih . ' | ' . $desaBersih;
+        }
+        return $judulBersih . ' | ' . $desaBersih;
+    }
+
     public function index()
     {
-        $db = Database::connect();
+        $db   = Database::connect();
         $umum = $this->getDataUmumPublik($db);
 
-        $keyword  = trim((string) ($this->request->getGet('q') ?? ''));
-        $kategori = trim((string) ($this->request->getGet('kategori') ?? ''));
-        $daftar   = [];
+        $keyword      = trim((string) ($this->request->getGet('q') ?? ''));
+        $kategori     = trim((string) ($this->request->getGet('kategori') ?? ''));
+        $daftar       = [];
         $kategoriList = [];
 
         if ($db->tableExists('berita')) {
@@ -126,8 +170,16 @@ class BeritaController extends BaseController
             }
         }
 
+        $judulUtama = $kategori !== '' && $kategori !== 'semua'
+            ? 'Berita ' . $kategori
+            : ($keyword !== '' ? 'Pencarian Berita: "' . $keyword . '"' : 'Berita & Kegiatan');
+
+        $judulLengkap = $this->susunJudulHalaman($judulUtama, $umum['desaLengkap']);
+
         return view('publik/berita', array_merge($umum, [
-            'title'          => 'Berita & Kegiatan - ' . $umum['desaLengkap'],
+            'pageTitle'      => $judulLengkap,
+            'title'          => $judulLengkap,
+            'judul_halaman'  => $judulLengkap,
             'beritaList'     => $daftar,
             'berita'         => $daftar,
             'daftarKategori' => $kategoriList,
@@ -136,9 +188,6 @@ class BeritaController extends BaseController
         ]));
     }
 
-    /**
-     * Halaman Detail Berita Publik (/berita/{slug})
-     */
     public function detail(string $slug)
     {
         $slug = trim($slug);
@@ -161,7 +210,6 @@ class BeritaController extends BaseController
             throw PageNotFoundException::forPageNotFound('Berita tidak ditemukan atau belum diterbitkan.');
         }
 
-        // Tambah jumlah dibaca (kolom: dibaca)
         $dibacaBaru = (int) ($berita['dibaca'] ?? 0) + 1;
         $db->table('berita')
             ->where('id', $berita['id'])
@@ -170,7 +218,6 @@ class BeritaController extends BaseController
 
         $berita = $this->formatMediaBerita($berita);
 
-        // Ambil berita terbaru lainnya (prioritas kategori yang sama terlebih dahulu)
         $relatedRows = $db->table('berita')
             ->where('status', 'terbit')
             ->where('id !=', $berita['id'])
@@ -186,10 +233,17 @@ class BeritaController extends BaseController
             $beritaTerkait[] = $this->formatMediaBerita($rel);
         }
 
-        $umum = $this->getDataUmumPublik($db);
+        $umum         = $this->getDataUmumPublik($db);
+        $judulLengkap = $this->susunJudulHalaman(
+            (string) ($berita['judul'] ?? 'Detail Berita'),
+            $umum['desaLengkap'],
+            (string) ($berita['kategori'] ?? '')
+        );
 
         return view('publik/berita_detail', array_merge($umum, [
-            'title'         => $berita['judul'] . ' - ' . $umum['desaLengkap'],
+            'pageTitle'     => $judulLengkap,
+            'title'         => $judulLengkap,
+            'judul_halaman' => $judulLengkap,
             'berita'        => $berita,
             'beritaTerkait' => $beritaTerkait,
             'beritaTerbaru' => $beritaTerkait,

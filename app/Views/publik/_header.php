@@ -1,13 +1,82 @@
 <?php
-$identitasDesa  = is_array($identitasDesa ?? null) ? $identitasDesa : [];
-$pengaturan     = is_array($pengaturan ?? null) ? $pengaturan : [];
-$sebutanDesa    = trim((string) ($sebutanDesa ?? ($pengaturan['sebutan_desa'] ?? 'Gampong'))) ?: 'Gampong';
-$namaDesa       = trim((string) ($namaDesa ?? ($pengaturan['nama_desa'] ?? '')));
-$desaLengkap    = trim((string) ($desaLengkap ?? trim($sebutanDesa . ' ' . $namaDesa)));
-$menuData       = is_array($menuData ?? null) ? $menuData : ['induk' => [], 'submenu_map' => [], 'status_modul' => []];
-$logoDesaUrl    = trim((string) ($logoDesaUrl ?? ''));
-$faviconDesaUrl = trim((string) ($faviconDesaUrl ?? $logoDesaUrl));
-$pageTitle      = trim((string) ($pageTitle ?? 'Portal Resmi ' . $desaLengkap));
+$identitasDesa = is_array($identitasDesa ?? null) ? $identitasDesa : [];
+$pengaturan    = is_array($pengaturan ?? null) ? $pengaturan : [];
+$sebutanDesa   = trim((string) ($sebutanDesa ?? ($pengaturan['sebutan_desa'] ?? ($identitasDesa['sebutan_desa'] ?? 'Gampong')))) ?: 'Gampong';
+$namaDesa      = trim((string) ($namaDesa ?? ($pengaturan['nama_desa'] ?? ($identitasDesa['nama_desa'] ?? ($identitasDesa['nama_gampong'] ?? '')))));
+$desaLengkap   = trim((string) ($desaLengkap ?? trim($sebutanDesa . ' ' . $namaDesa)));
+if ($desaLengkap === '' || strcasecmp($desaLengkap, $sebutanDesa) === 0) {
+    $desaLengkap = 'Gampong Bantayan Barat';
+}
+
+$menuData = is_array($menuData ?? null) ? $menuData : ['induk' => [], 'submenu_map' => [], 'status_modul' => []];
+
+$resolveMediaHeader = static function (?string $nilai, string $folderDefault = 'uploads/profil/'): string {
+    $v = trim((string) $nilai);
+    if ($v === '') {
+        return '';
+    }
+    if (preg_match('~^(https?:)?//~i', $v) || str_starts_with($v, 'data:')) {
+        return $v;
+    }
+    $bersih = ltrim($v, '/');
+    if (strpos($bersih, '/') !== false) {
+        return base_url($bersih);
+    }
+    return base_url(rtrim($folderDefault, '/') . '/' . $bersih);
+};
+
+$logoKandidat = [
+    $logoDesaUrl ?? '',
+    $logoUrl ?? '',
+    $pengaturan['logo_desa'] ?? '',
+    $pengaturan['lambang_desa'] ?? '',
+    $pengaturan['logo'] ?? '',
+    $identitasDesa['logo_desa'] ?? '',
+    $identitasDesa['lambang_desa'] ?? '',
+    $identitasDesa['logo'] ?? '',
+];
+
+$logoDesaUrl = '';
+foreach ($logoKandidat as $lk) {
+    $resolved = $resolveMediaHeader((string) $lk, 'uploads/profil/');
+    if ($resolved !== '') {
+        $logoDesaUrl = $resolved;
+        break;
+    }
+}
+
+$faviconKandidat = [
+    $faviconDesaUrl ?? '',
+    $faviconUrl ?? '',
+    $pengaturan['favicon'] ?? '',
+    $identitasDesa['favicon'] ?? '',
+    $logoDesaUrl,
+];
+
+$faviconDesaUrl = '';
+foreach ($faviconKandidat as $fk) {
+    $resolved = $resolveMediaHeader((string) $fk, 'uploads/profil/');
+    if ($resolved !== '') {
+        $faviconDesaUrl = $resolved;
+        break;
+    }
+}
+
+$judulKandidat = trim((string) (
+    $pageTitle
+    ?? $title
+    ?? $judul_halaman
+    ?? $meta_title
+    ?? ''
+));
+
+if ($judulKandidat === '') {
+    $pageTitle = 'Portal Resmi ' . $desaLengkap;
+} elseif (stripos($judulKandidat, $desaLengkap) === false) {
+    $pageTitle = $judulKandidat . ' | ' . $desaLengkap;
+} else {
+    $pageTitle = $judulKandidat;
+}
 
 $set = static function (string $kunci, string $default = '') use ($pengaturan): string {
     if (! array_key_exists($kunci, $pengaturan) || $pengaturan[$kunci] === null) {

@@ -3,7 +3,10 @@
 <?php
 $b = is_array($berita ?? null) ? $berita : [];
 
-$judul        = (string) ($b['judul'] ?? 'Detail Berita');
+$judul        = trim((string) ($b['judul'] ?? 'Detail Berita'));
+if ($judul === '') {
+    $judul = 'Detail Berita';
+}
 $slug         = (string) ($b['slug'] ?? '');
 $kategori     = trim((string) ($b['kategori'] ?? 'Berita Gampong'));
 $ringkasan    = trim((string) ($b['ringkasan'] ?? ''));
@@ -13,26 +16,28 @@ $captionFoto  = trim((string) ($b['keterangan_gambar'] ?? ''));
 $unggulan     = (int) ($b['unggulan'] ?? 0) === 1;
 $dibaca       = (int) ($b['dibaca'] ?? 0);
 $desaNama     = trim((string) ($desaLengkap ?? 'Gampong Bantayan Barat'));
+$lambangUrl   = trim((string) ($logoUrl ?? $faviconUrl ?? ''));
 
 $resolveUploadUrl = static function (?string $val): string {
     $v = trim((string) $val);
     if ($v === '') {
         return '';
     }
-    if (preg_match('~^https?://~i', $v)) {
+    if (preg_match('~^(https?:)?//~i', $v) || str_starts_with($v, 'data:')) {
         return $v;
     }
-    if (strpos($v, '/') !== false) {
-        return base_url(ltrim($v, '/'));
+    $bersih = ltrim($v, '/');
+    if (strpos($bersih, '/') !== false) {
+        return base_url($bersih);
     }
-    return base_url('uploads/berita/' . $v);
+    return base_url('uploads/berita/' . $bersih);
 };
 
-$gambarUrl      = (string) ($b['cover_url'] ?? $resolveUploadUrl($b['gambar_utama'] ?? ''));
-$bannerAtasUrl  = (string) ($b['banner_atas_url'] ?? $resolveUploadUrl($b['banner_atas'] ?? ''));
-$linkBannerAtas = trim((string) ($b['link_banner_atas'] ?? ''));
-$bannerBawahUrl = (string) ($b['banner_bawah_url'] ?? $resolveUploadUrl($b['banner_bawah'] ?? ''));
-$linkBannerBawah= trim((string) ($b['link_banner_bawah'] ?? ''));
+$gambarUrl       = (string) ($b['cover_url'] ?? $resolveUploadUrl($b['gambar_utama'] ?? ''));
+$bannerAtasUrl   = (string) ($b['banner_atas_url'] ?? $resolveUploadUrl($b['banner_atas'] ?? ''));
+$linkBannerAtas  = trim((string) ($b['link_banner_atas'] ?? ''));
+$bannerBawahUrl  = (string) ($b['banner_bawah_url'] ?? $resolveUploadUrl($b['banner_bawah'] ?? ''));
+$linkBannerBawah = trim((string) ($b['link_banner_bawah'] ?? ''));
 
 $formatTanggalId = static function (?string $tgl): string {
     if ($tgl === null || trim($tgl) === '') {
@@ -51,19 +56,19 @@ $formatTanggalId = static function (?string $tgl): string {
 
 $tanggalTampil = $formatTanggalId($b['tanggal_terbit'] ?? $b['created_at'] ?? null);
 
-/* Parse kolom `tag` dipisah koma */
 $tagRaw  = trim((string) ($b['tag'] ?? ''));
 $tagList = $tagRaw !== '' ? array_filter(array_map('trim', explode(',', $tagRaw))) : [];
 
-/* URL Berbagi */
 $shareUrl     = $slug !== '' ? site_url('berita/' . $slug) : current_url();
 $shareTextEnc = rawurlencode($judul . ' — ' . $shareUrl);
 $shareUrlEnc  = rawurlencode($shareUrl);
 
 $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
+
+$judulTabOtomatis = $judul . ($kategori !== '' ? ' — ' . $kategori : '') . ' | ' . $desaNama;
 ?>
 
-<!-- Subhero Detail Berita -->
+<!-- Header Sub-Halaman -->
 <section class="pb-subhero bd-subhero">
     <div class="pb-container">
         <div class="pb-subhero-inner bd-subhero-inner">
@@ -113,11 +118,27 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
     </div>
 </section>
 
-<!-- Konten Artikel & Sidebar -->
+<!-- Tab Navigasi Cepat Layanan Publik -->
+<div class="pb-container pb-service-tabs-wrap">
+    <div class="pb-service-tabs" role="navigation" aria-label="Navigasi Layanan Publik">
+        <a href="<?= site_url('cek-penduduk') ?>" class="pb-service-tab">
+            <span>🪪</span>
+            <span>Cek Identitas</span>
+        </a>
+        <a href="<?= site_url('cek-bansos') ?>" class="pb-service-tab">
+            <span>🤝</span>
+            <span>Cek Bansos</span>
+        </a>
+        <a href="<?= site_url('verifikasi-surat') ?>" class="pb-service-tab">
+            <span>🛡️</span>
+            <span>Cek Keaslian Surat</span>
+        </a>
+    </div>
+</div>
+
+<!-- Konten Utama & Sidebar -->
 <section class="bd-section">
     <div class="pb-container">
-
-        <!-- Slot Banner Atas (Jika Diunggah dari Admin) -->
         <?php if ($bannerAtasUrl !== ''): ?>
             <div style="margin-bottom: 1.35rem;">
                 <?php if ($linkBannerAtas !== ''): ?>
@@ -133,7 +154,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
         <?php endif; ?>
 
         <div class="bd-layout">
-            <!-- Artikel Utama -->
             <article class="bd-article-card">
                 <figure class="bd-cover-figure">
                     <div class="bd-cover-frame">
@@ -145,10 +165,16 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                                 data-has-fallback
                             >
                             <div class="pb-cover-fallback pb-hidden">
+                                <?php if ($lambangUrl !== ''): ?>
+                                    <img src="<?= esc($lambangUrl) ?>" alt="Lambang <?= esc($desaNama) ?>" style="width: 56px; height: 56px; object-fit: contain; margin-bottom: 0.45rem;">
+                                <?php endif; ?>
                                 <span><?= esc($desaNama) ?></span>
                             </div>
                         <?php else: ?>
                             <div class="pb-cover-fallback">
+                                <?php if ($lambangUrl !== ''): ?>
+                                    <img src="<?= esc($lambangUrl) ?>" alt="Lambang <?= esc($desaNama) ?>" style="width: 56px; height: 56px; object-fit: contain; margin-bottom: 0.45rem;">
+                                <?php endif; ?>
                                 <span><?= esc($desaNama) ?></span>
                             </div>
                         <?php endif; ?>
@@ -161,7 +187,11 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                 <div class="bd-article-body">
                     <div class="bd-toolbar">
                         <div class="bd-toolbar-info">
-                            <span class="bd-publisher-dot"></span>
+                            <?php if ($lambangUrl !== ''): ?>
+                                <img src="<?= esc($lambangUrl) ?>" alt="Lambang <?= esc($desaNama) ?>" style="width: 22px; height: 22px; object-fit: contain; flex-shrink: 0;">
+                            <?php else: ?>
+                                <span class="bd-publisher-dot"></span>
+                            <?php endif; ?>
                             <span>Publikasi Resmi <strong><?= esc($desaNama) ?></strong></span>
                         </div>
                         <button type="button" class="pb-btn pb-btn-sekunder pb-btn-sm bd-print-btn" onclick="window.print()">
@@ -180,7 +210,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                         </div>
                     <?php endif; ?>
 
-                    <!-- Isi Artikel HTML dari Editor Admin -->
                     <div class="pb-prose bd-content">
                         <?php if (trim($kontenHtml) !== ''): ?>
                             <?= $kontenHtml ?>
@@ -189,7 +218,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                         <?php endif; ?>
                     </div>
 
-                    <!-- Slot Banner Bawah / Iklan (Jika Diunggah dari Admin) -->
                     <?php if ($bannerBawahUrl !== ''): ?>
                         <div style="margin-top: 1.5rem;">
                             <?php if ($linkBannerBawah !== ''): ?>
@@ -204,7 +232,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                         </div>
                     <?php endif; ?>
 
-                    <!-- Tag / Kata Kunci -->
                     <?php if (! empty($tagList)): ?>
                         <div class="bd-tags-wrap">
                             <span class="bd-tags-lbl">Tag:</span>
@@ -218,7 +245,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                         </div>
                     <?php endif; ?>
 
-                    <!-- Bagikan Artikel -->
                     <div class="bd-share-bar">
                         <div class="bd-share-label">
                             <strong>Bagikan Berita Ini</strong>
@@ -249,7 +275,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
                 </div>
             </article>
 
-            <!-- Sidebar Kanan -->
             <aside class="bd-sidebar" aria-label="Informasi Tambahan">
                 <div class="bd-side-card">
                     <h2 class="bd-side-title">Layanan Mandiri Warga</h2>
@@ -314,7 +339,6 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
             </aside>
         </div>
 
-        <!-- Grid Berita Terkait di Bagian Bawah -->
         <?php if (! empty($daftarTerkait)): ?>
             <div class="bd-related-section">
                 <div class="pb-sec-head">
@@ -372,5 +396,14 @@ $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
         <?php endif; ?>
     </div>
 </section>
+
+<script>
+(function () {
+    const judulOtomatis = <?= json_encode($judulTabOtomatis, JSON_UNESCAPED_UNICODE) ?>;
+    if (judulOtomatis && document.title !== judulOtomatis) {
+        document.title = judulOtomatis;
+    }
+})();
+</script>
 
 <?= view('publik/_footer') ?>
