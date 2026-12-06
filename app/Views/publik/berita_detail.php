@@ -3,7 +3,7 @@
 <?php
 $b = is_array($berita ?? null) ? $berita : [];
 
-$judul        = trim((string) ($b['judul'] ?? 'Detail Berita'));
+$judul = trim((string) ($b['judul'] ?? 'Detail Berita'));
 if ($judul === '') {
     $judul = 'Detail Berita';
 }
@@ -59,14 +59,51 @@ $tanggalTampil = $formatTanggalId($b['tanggal_terbit'] ?? $b['created_at'] ?? nu
 $tagRaw  = trim((string) ($b['tag'] ?? ''));
 $tagList = $tagRaw !== '' ? array_filter(array_map('trim', explode(',', $tagRaw))) : [];
 
-$shareUrl     = $slug !== '' ? site_url('berita/' . $slug) : current_url();
-$shareTextEnc = rawurlencode($judul . ' — ' . $shareUrl);
+$shareUrl = $slug !== '' ? site_url('berita/' . $slug) : current_url();
+if (! preg_match('~^https?://~i', $shareUrl)) {
+    $shareUrl = rtrim((string) base_url(), '/') . '/' . ltrim($shareUrl, '/');
+}
+
+$ringkasanShare = $ringkasan !== ''
+    ? $ringkasan
+    : trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($kontenHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? '');
+if (mb_strlen($ringkasanShare) > 220) {
+    $ringkasanShare = rtrim(mb_substr($ringkasanShare, 0, 217)) . '...';
+}
+if ($ringkasanShare === '') {
+    $ringkasanShare = $judul . ' — Informasi resmi ' . $desaNama;
+}
+
+$gambarShare = $gambarUrl !== ''
+    ? $gambarUrl
+    : ($bannerAtasUrl !== '' ? $bannerAtasUrl : ($lambangUrl !== '' ? $lambangUrl : base_url('favicon.ico')));
+
+$shareTextEnc = rawurlencode($judul . "\n\n" . $ringkasanShare . "\n\n" . $shareUrl);
 $shareUrlEnc  = rawurlencode($shareUrl);
 
 $daftarTerkait = is_array($beritaTerkait ?? null) ? $beritaTerkait : [];
 
 $judulTabOtomatis = $judul . ($kategori !== '' ? ' — ' . $kategori : '') . ' | ' . $desaNama;
 ?>
+
+<!-- Meta Share Media Sosial & WhatsApp -->
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="<?= esc($desaNama) ?>">
+<meta property="og:url" content="<?= esc($shareUrl) ?>">
+<meta property="og:title" content="<?= esc($judul) ?>">
+<meta property="og:description" content="<?= esc($ringkasanShare) ?>">
+<?php if ($gambarShare !== ''): ?>
+    <meta property="og:image" content="<?= esc($gambarShare) ?>">
+    <meta property="og:image:secure_url" content="<?= esc($gambarShare) ?>">
+    <meta property="og:image:alt" content="<?= esc($judul) ?>">
+<?php endif; ?>
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= esc($judul) ?>">
+<meta name="twitter:description" content="<?= esc($ringkasanShare) ?>">
+<?php if ($gambarShare !== ''): ?>
+    <meta name="twitter:image" content="<?= esc($gambarShare) ?>">
+<?php endif; ?>
 
 <!-- Header Sub-Halaman -->
 <section class="pb-subhero bd-subhero">
@@ -257,7 +294,7 @@ $judulTabOtomatis = $judul . ($kategori !== '' ? ' — ' . $kategori : '') . ' |
                             <a href="https://www.facebook.com/sharer/sharer.php?u=<?= $shareUrlEnc ?>" target="_blank" rel="noopener noreferrer" class="bd-share-btn is-fb">
                                 <span>Facebook</span>
                             </a>
-                            <button type="button" class="bd-share-btn is-copy" data-copy-url="<?= esc($shareUrl) ?>">
+                            <button type="button" id="btnSalinLinkBerita" class="bd-share-btn is-copy" data-copy-url="<?= esc($shareUrl) ?>">
                                 <span>Salin Tautan</span>
                             </button>
                         </div>
@@ -403,6 +440,110 @@ $judulTabOtomatis = $judul . ($kategori !== '' ? ' — ' . $kategori : '') . ' |
     if (judulOtomatis && document.title !== judulOtomatis) {
         document.title = judulOtomatis;
     }
+
+    const shareMeta = {
+        url: <?= json_encode($shareUrl, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>,
+        title: <?= json_encode($judul, JSON_UNESCAPED_UNICODE) ?>,
+        description: <?= json_encode($ringkasanShare, JSON_UNESCAPED_UNICODE) ?>,
+        image: <?= json_encode($gambarShare, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>,
+        siteName: <?= json_encode($desaNama, JSON_UNESCAPED_UNICODE) ?>
+    };
+
+    function ensureMeta(attrName, attrVal, contentVal) {
+        if (!contentVal) return;
+        let el = document.head.querySelector('meta[' + attrName + '="' + attrVal + '"]');
+        if (!el) {
+            el = document.createElement('meta');
+            el.setAttribute(attrName, attrVal);
+            document.head.appendChild(el);
+        }
+        el.setAttribute('content', contentVal);
+    }
+
+    ensureMeta('property', 'og:type', 'article');
+    ensureMeta('property', 'og:site_name', shareMeta.siteName);
+    ensureMeta('property', 'og:url', shareMeta.url);
+    ensureMeta('property', 'og:title', shareMeta.title);
+    ensureMeta('property', 'og:description', shareMeta.description);
+    ensureMeta('property', 'og:image', shareMeta.image);
+    ensureMeta('property', 'og:image:secure_url', shareMeta.image);
+    ensureMeta('name', 'twitter:card', 'summary_large_image');
+    ensureMeta('name', 'twitter:title', shareMeta.title);
+    ensureMeta('name', 'twitter:description', shareMeta.description);
+    ensureMeta('name', 'twitter:image', shareMeta.image);
+
+    function ambilLinkLengkapBerita(btn) {
+        const dariAtribut = btn ? (btn.getAttribute('data-copy-url') || '').trim() : '';
+        const dariMeta = (shareMeta.url || '').trim();
+        const dariLokasi = (window.location && window.location.href) ? window.location.href.trim() : '';
+        const kandidat = dariAtribut || dariMeta || dariLokasi;
+
+        if (!kandidat) return '';
+        try {
+            return new URL(kandidat, window.location.origin).href;
+        } catch (e) {
+            return kandidat;
+        }
+    }
+
+    async function salinKeClipboard(teks) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(teks);
+                return true;
+            } catch (e) {
+                // Lanjut ke metode fallback
+            }
+        }
+
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = teks;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, ta.value.length);
+            const berhasil = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return berhasil;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    const copyBtns = document.querySelectorAll('[data-copy-url]');
+    copyBtns.forEach(function (btn) {
+        btn.addEventListener('click', async function (e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            const linkLengkap = ambilLinkLengkapBerita(btn);
+            if (!linkLengkap) return;
+
+            const spanLabel = btn.querySelector('span');
+            const labelAwal = spanLabel ? spanLabel.textContent : btn.textContent;
+            const ok = await salinKeClipboard(linkLengkap);
+
+            if (spanLabel) {
+                spanLabel.textContent = ok ? 'Tautan Tersalin!' : linkLengkap;
+            } else {
+                btn.textContent = ok ? 'Tautan Tersalin!' : 'Salin Gagal';
+            }
+
+            if (btn._copyTimer) clearTimeout(btn._copyTimer);
+            btn._copyTimer = setTimeout(function () {
+                if (spanLabel) {
+                    spanLabel.textContent = labelAwal;
+                } else {
+                    btn.textContent = labelAwal;
+                }
+            }, 2200);
+        });
+    });
 })();
 </script>
 
